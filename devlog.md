@@ -64,3 +64,9 @@
 - 根因：`renderPluginList` 每次渲染注册 `document.addEventListener('click',()=>$('#filterPanel').classList.remove('open'),{once:true})`；点「设置」导航时视图先切走（filterPanel 随 innerHTML 销毁），click 冒泡到 document 后该监听器读 null.classList → 崩。
 - 修复：监听器内加 `const fp=$('#filterPanel'); if(fp)...` 守卫。
 - 全量复查：其余 `$('#...')` 直读直写均安全（常驻元素或元素自触发事件）。
+
+## v20261225.007 —— 修搜索框输入空格页面滚动（输入框被反复重建失焦）
+
+- 现象：搜索框敲空格页面就往上滚。
+- 根因：每敲一键（防抖250ms后）`renderPluginList(true)` 整体重绘 `#content`，搜索框被销毁重建 → 失焦；继续敲空格就落到页面滚动。
+- 修复：拆成「骨架只建一次」+「refreshCards() 只刷 #cards/#countLine」；输入/排序/筛选只调 refreshCards，搜索框永不重建；加 searchSeq 序号防旧响应覆盖新结果；切回插件视图 renderPluginList(true) 重置分页，加载更多仍走 (false)。

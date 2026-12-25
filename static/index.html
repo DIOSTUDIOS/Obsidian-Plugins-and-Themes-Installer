@@ -232,17 +232,19 @@ document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',(
 }));
 
 function renderView(){
-  if(view==='plugins')renderPluginList(false);
+  if(view==='plugins')renderPluginList(true);
   else if(view==='themes')renderThemes();
   else if(view==='installed')renderInstalled();
   else renderSettings();
 }
 
 /* ---------- 社区插件列表 ---------- */
+let searchSeq=0;
 async function renderPluginList(reset){
   if(reset!==false){offset=0;items=[];}
   const c=$('#content');
-  c.innerHTML=`
+  if(!document.getElementById('cards')){ // 骨架不存在才重建（切到插件视图首次进入）
+    c.innerHTML=`
     <h2 class="view-title">第三方插件</h2>
     <div class="jobbox" id="jobbox"><div class="jobhead"><b id="jobKind"></b><span class="st running" id="jobSt">running</span><span class="spacer"></span><button class="btn" onclick="hideJob()">收起</button></div><pre class="joblog" id="jobLog"></pre></div>
     <div class="toolbar">
@@ -264,20 +266,26 @@ async function renderPluginList(reset){
     </div>
     <div class="count-line" id="countLine">…</div>
     <div id="cards"></div>`;
-  const qEl=$('#q');
-  let th; qEl.addEventListener('input',()=>{clearTimeout(th);th=setTimeout(()=>{query=qEl.value.trim();renderPluginList(true);},250);});
-  $('#sortSel').addEventListener('change',e=>{sort=e.target.value;renderPluginList(true);});
-  $('#filterBtn').addEventListener('click',e=>{e.stopPropagation();$('#filterPanel').classList.toggle('open');});
-  document.addEventListener('click',()=>{const fp=$('#filterPanel');if(fp)fp.classList.remove('open');},{once:true});
-  $('#filterPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{filter=d.dataset.f;renderPluginList(true);}));
+    const qEl=$('#q');
+    let th; qEl.addEventListener('input',()=>{clearTimeout(th);th=setTimeout(()=>{query=qEl.value.trim();offset=0;items=[];refreshCards();},250);});
+    $('#sortSel').addEventListener('change',e=>{sort=e.target.value;offset=0;items=[];refreshCards();});
+    $('#filterBtn').addEventListener('click',e=>{e.stopPropagation();$('#filterPanel').classList.toggle('open');});
+    document.addEventListener('click',()=>{const fp=$('#filterPanel');if(fp)fp.classList.remove('open');},{once:true});
+    $('#filterPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{filter=d.dataset.f;offset=0;items=[];refreshCards();}));
+  }
+  await refreshCards();
+}
+async function refreshCards(){
+  const myId=++searchSeq;
   try{
     const j=await api(`/api/plugins?q=${encodeURIComponent(query)}&sort=${sort}&filter=${filter}&offset=${offset}&limit=60`);
+    if(myId!==searchSeq)return;
     if(!document.getElementById('cards'))return;
     if(offset===0)items=j.items;else items=items.concat(j.items);
     total=j.total;
     const cl=$('#countLine'); if(cl)cl.textContent=`匹配 ${total} 个（显示 ${items.length}）`;
     renderCards();
-  }catch(e){ const cc=$('#cards'); if(cc)cc.innerHTML=`<div class="empty">${esc(e.message)}<br><br><button class="btn accent" onclick="doRefresh()">立即刷新清单</button></div>`; const cl=$('#countLine'); if(cl)cl.textContent=''; }
+  }catch(e){ if(myId!==searchSeq)return; const cc=$('#cards'); if(cc)cc.innerHTML=`<div class="empty">${esc(e.message)}<br><br><button class="btn accent" onclick="doRefresh()">立即刷新清单</button></div>`; const cl=$('#countLine'); if(cl)cl.textContent=''; }
   if(jobShown)showJob(jobShown);
 }
 function renderCards(){
