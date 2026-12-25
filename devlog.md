@@ -44,3 +44,10 @@
 - 根因：`esc()` 一行 `'}[c]);}` 少一个右括号，`.replace(...)` 未闭合 → 整段主 `<script>` 语法错误 → 浏览器拒绝执行 → 所有按钮/导航事件根本没绑上。
 - ⚠️ 教训：P1 之前只在 Linux 验证了 API + 落盘，从未真跑浏览器，JS 语法错误漏网。此后改 HTML/JS 必须 `node --check`（把 `<script>` 块抠出逐个检查）+ 真浏览器点一遍。
 - 顺带修：主题安装按钮 `JSON.stringify(t.name)` 塞进双引号 onclick，主题名含引号会截断属性 → 改 `installTheme(i)` 下标查表；页面顶部加 `window.onerror` 红条，脚本再崩可见。
+
+## v20261225.004 —— 修 esc() 收到数字崩溃（进设置页红条）
+
+- 现象：刷新后顶部红条 `Promise: (s || "").replace is not a function`。
+- 根因：`renderSettings` 里 `esc(cfg.cache_days||7)`，`cache_days` 是数字（默认 7），`(7).replace` 报错；该 async 无 catch → unhandledrejection。
+- 修复：`esc()` 改为 `String(s==null?'':s).replace(...)`，数字/布尔/null 一律安全。
+- 教训：`esc()` 只该接字符串，接数字必炸；以后渲染配置值统一先 String 化。

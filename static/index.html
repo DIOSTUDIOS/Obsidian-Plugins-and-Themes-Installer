@@ -207,7 +207,7 @@ let offset=0, items=[], total=0, pollTimer=null, jobShown=null;
 /* ---------- 工具 ---------- */
 function toast(msg,ms=3500){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms);}
 async function api(path,opts){const r=await fetch(path,opts);const j=await r.json();if(j.error)throw new Error(j.error);return j;}
-function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function fmt(n){return n>=1000?n.toLocaleString('en-US'):n;}
 function iconColor(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return `hsl(${h},42%,46%)`;}
 
