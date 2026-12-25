@@ -15,12 +15,13 @@ import re
 import shutil
 import socket
 import sys
+import base64
 import threading
 import time
 import webbrowser
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "vendor"))
@@ -250,6 +251,104 @@ def refresh_latest(ids: list[str]) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# README（GitHub）
+# --------------------------------------------------------------------------- #
+REPO_RE = re.compile(r"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$")
+GH_HOSTS = ("raw.githubusercontent.com", "github.com", "objects.githubusercontent.com",
+            "media.githubusercontent.com", "user-images.githubusercontent.com")
+
+
+def readme_cache_dir() -> Path:
+    d = core.CACHE_DIR / "readme"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def rewrite_md_images(md: str, repo: str, proxies: list[str]) -> str:
+    """README 里的图片多为仓库相对路径，浏览器直连必裂；统一改成 raw + 可用代理前缀。"""
+    prefix = next((p for p in proxies if p), "")
+
+    def one(m: re.Match) -> str:
+        alt, url = m.group(1), m.group(2).strip().strip('"').strip("'")
+        if not url or url.startswith("data:"):
+            return m.group(0)
+        if re.match(r"^[a-z][a-z0-9+.-]*://", url, re.I):
+            host = urlparse(url).netloc.lower()
+            if host in GH_HOSTS and prefix:
+                return f"![{alt}]({prefix}{url})"
+            return m.group(0)
+        raw = "https://raw.githubusercontent.com/" + repo + "/HEAD/" + url.lstrip("./")
+        raw = quote(raw, safe=":/?=&%")  # 路径里带空格的图片，浏览器会截断
+        return f"![{alt}]({(prefix + raw) if prefix else raw})"
+
+    return re.sub(r"!\[([^\]]*)\]\(([^)\n]+)\)", one, md)
+
+
+def rewrite_md_links(md: str, repo: str) -> str:
+    """README 里的相对链接（指向仓库内其它 md）改成 GitHub blob 绝对链接，浏览器里才可点。"""
+    # 个别 README（如 obsidian-minimal）把链接写成 [text]([url](https://…))，先解包成正常形式
+    md = re.sub(r"\[([^\]\n]+)\]\(\[url\]\((https?://[^)\s]+)\)\)", r"[\1](\2)", md)
+
+    def one(m: re.Match) -> str:
+        txt, url = m.group(1), m.group(2).strip()
+        angled = url.startswith("<") and url.endswith(">")
+        u = url[1:-1] if angled else url
+        # 个别 README（如 obsidian-minimal）用 [url](https://…) 包装链接，解包回真 URL
+        wrap = re.match(r"^\[url\]\((https?://[^)\s]+)\)$", u)
+        if wrap:
+            return f"[{txt}]({wrap.group(1)})"
+        if not u or u.startswith(("#", "mailto:")) or re.match(r"^[a-z][a-z0-9+.-]*://", u, re.I):
+            return m.group(0)
+        if angled:
+            target, rest = u, ""
+        else:
+            target, _, rest = u.partition(" ")  # 尾部可能是 "标题"
+        full = "https://github.com/" + repo + "/blob/HEAD/" + target.lstrip("./")
+        return f"[{txt}](<{full}>{rest})"
+
+    return re.sub(r"(?<!!)\[([^\]\n]+)\]\(([^)\n]+)\)", one, md)
+
+
+def fetch_readme(repo: str) -> tuple[str, str]:
+    """返回 (markdown, 来源)。优先 GitHub API，失败回落 raw + gh-proxy 前缀链；磁盘缓存 cache_days 天。"""
+    c = cfg()
+    f = readme_cache_dir() / (repo.replace("/", "__") + ".md")
+    days = float(c.get("cache_days") or 7)
+    if f.exists() and (time.time() - f.stat().st_mtime) < days * 86400:
+        return f.read_text(encoding="utf-8", errors="replace"), "缓存"
+    md, src = None, None
+    raw = core.fetch(f"https://api.github.com/repos/{repo}/readme", proxies=[""],
+                     timeout=15, tries=1, quiet=True, optional=True)
+    if raw:
+        try:
+            j = json.loads(raw.decode("utf-8", "replace"))
+            if isinstance(j, dict) and j.get("content"):
+                md = base64.b64decode(j["content"]).decode("utf-8", "replace")
+                src = "GitHub API"
+        except Exception:  # noqa: BLE001
+            md = None
+    if md is None:
+        for name in ("README.md", "readme.md", "README", "Readme.md"):
+            b = core.fetch(f"https://raw.githubusercontent.com/{repo}/HEAD/{name}",
+                           proxies=core.proxy_order(c), timeout=20, tries=2,
+                           quiet=True, optional=True)
+            if b:
+                md = b.decode("utf-8", "replace")
+                src = "raw/" + name
+                break
+    if not md:
+        raise RuntimeError(f"取不到 {repo} 的 README（仓库可能没有 README，或 GitHub 不通）")
+    if len(md) > 200000:
+        md = md[:200000] + "\n\n> ⚠️ README 过长已截断，全文见 GitHub 仓库。\n"
+    md = rewrite_md_links(rewrite_md_images(md, repo, core.proxy_order(c)), repo)
+    try:
+        f.write_text(md, encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+    return md, src
+
+
+# --------------------------------------------------------------------------- #
 # HTTP
 # --------------------------------------------------------------------------- #
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
@@ -337,6 +436,21 @@ class Handler(BaseHTTPRequestHandler):
             vers = st.get("versions") or {}
             return self.send_json({**r, "stats_versions": vers,
                                    "stats_updated": st.get("updated")})
+
+        if p == "/api/readme":
+            repo = (q.get("repo") or "").strip()
+            pid = (q.get("id") or "").strip()
+            if not repo and pid:
+                idx = build_index()
+                row = next((r for r in idx["plugins"] if r["id"].lower() == pid.lower()), None)
+                repo = (row or {}).get("repo") or ""
+            if not REPO_RE.match(repo):
+                return self.send_json({"error": "仓库名不合法或缺失"}, 400)
+            try:
+                md, src = fetch_readme(repo)
+            except Exception as e:  # noqa: BLE001
+                return self.send_json({"error": str(e)}, 502)
+            return self.send_json({"repo": repo, "source": src, "markdown": md})
 
         if p == "/api/themes":
             idx = build_index(force=True if q.get("refresh") else False)

@@ -1,5 +1,41 @@
 # obsplugins-gui devlog
 
+## v20261225.009 —— 布局重构（顶栏 tab / 设置弹窗 / README 弹窗）
+
+**日期**：2026-12-25
+**范围**：按用户 4 点要求重排界面，并为每个插件/主题加「点开看 README」能力。
+
+### 完成项
+
+- `static/index.html`（重写，587 行）
+  - 左侧 nav 删除，改成顶栏两个 tab：`社区插件` / `主题`；操作按钮（刷新清单 / 检查更新 / 全部更新 / 设置）集中到顶栏右侧
+  - 工具条只留搜索框 + `按下载量/按名称/按作者` + `筛选`
+  - 设置从常驻视图改成页面居中弹窗（保存后同窗显示 vault 校验结果）
+  - 卡片点击 → 打开 README 弹窗（`#modalMask`，点遮罩或 Esc 关闭）
+  - 插件与主题各记自己的搜索词（`query` / `tquery`）
+  - 新增自写 mini markdown 渲染器（`md2html()`）：围栏逐行扫描（支持 ``` / ~~~ / 4 反引号 / ~~~  包 ``` 嵌套）、标题、粗斜体、行内码、列表（含续行与多级缩进）、表格、引用、分隔线、图片/链接（含 `<path with space>` 形式）、自动链接；先 `esc()` 转义再解析，不引任何第三方库
+- `server.py`
+  - 新增 `GET /api/readme?repo=owner/name` 或 `?id=<插件id>` → `{repo, source, markdown}`
+  - `fetch_readme()`：GitHub API 优先，回落 raw + gh-proxy 前缀链；按 `cache_days` 落盘缓存（`~/.obsidian-plugins/cache/readme/<owner>__<name>.md`）；超 20 万字符追加截断提示
+  - `rewrite_md_images()`：README 相对图片路径 → gh-proxy + raw.githubusercontent 绝对地址；路径含空格做 URL 编码（`quote`）
+  - `rewrite_md_links()`：指向仓库内文件的相对链接 → `https://github.com/<repo>/blob/HEAD/<target>`；顺带解包个别 README 的 `[text]([url](https://…))` 怪写法
+
+### 验证记录
+
+- `node --check` 两个 `<script>` 块均 exit 0；旧符号（nav-item / renderInstalled / updateBadge / toggleEnable / iconColor / view-title / renderSettings / stats_versions）残留计数 0
+- 抽取 23 个真实 README（19 个插件 + 4 个主题，含 dataview / Templater / Tasks / Excalidraw / Minimal / Hearth / annotator）跑渲染器单测：**23/23 无残留**（粗体、列表、围栏、占位符、尖括号链接全部通过），表格渲染生效（Hearth 15 张、Minimal 7 张）
+- `/api/readme` 实测：四个插件 id 全部命中（GitHub API / 缓存两种来源），主题 `kepano/obsidian-minimal` 也命中；图片改写 8/8、相对链接转 blob 6 处
+- 未做：真实浏览器 DOM 验收（本轮由后台进程通知触发，`browser_exec` 被审批策略拦下，需用户在场时补一次 Ctrl+F5 目视）
+
+### 踩坑
+
+- ⚠️ 尖括号链接正则用 `([^>]+)` 贪婪匹配时，转义后的 `&gt;` 不含字面 `>`，导致一行里两个链接被吃成一个（`[CLI reference](<…>) and [portable agent skill](<…>)` 渲染错位）。改成非贪婪 `([^>]+?)` 并加尾部 `\s*\)` 容错。
+- ⚠️ 4 反引号 / `~~~` 外层围栏不被识别时，占位符 `\u0000N\u0000` 会泄漏进正文。围栏必须逐行扫描并检查「闭合长度 ≥ 开围栏长度 + 同字符」。
+- ⚠️ 嵌套列表缩进到 12 空格时被当成上一条的续行（`- ` 原样留在 `<li>` 里）。`isList/isHead/isRule` 的缩进容差放到 0–12 空格。
+- ⚠️ 段落内跨行粗体（`**Fold\nannotation data**`）修好后，段落需先 join 再 inline，再把 `\n` 换 `<br>`；列表项同理要吸收续行。
+- ⚠️ demo 服务换代码重启时，若旧进程还占着端口，新进程会静默绑定失败而 curl 仍打到旧代码（表现为「改了没生效」）。重启前必须 `ss -ltnp | grep <port>` 确认端口已释放。
+- ⚠️ 给常驻 HTTP 服务设 `notify_on_complete=true` 会让用户误以为进程卡住不动；常驻服务一律不设。
+
 ## v20261225.001 —— P1 完成：本地 Web 封装 + Windows 端到端验证
 
 **日期**：2026-12-25
