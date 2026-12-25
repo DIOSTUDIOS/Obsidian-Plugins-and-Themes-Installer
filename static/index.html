@@ -272,11 +272,12 @@ async function renderPluginList(reset){
   $('#filterPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{filter=d.dataset.f;renderPluginList(true);}));
   try{
     const j=await api(`/api/plugins?q=${encodeURIComponent(query)}&sort=${sort}&filter=${filter}&offset=${offset}&limit=60`);
+    if(!document.getElementById('cards'))return;
     if(offset===0)items=j.items;else items=items.concat(j.items);
     total=j.total;
-    $('#countLine').textContent=`匹配 ${total} 个（显示 ${items.length}）`;
+    const cl=$('#countLine'); if(cl)cl.textContent=`匹配 ${total} 个（显示 ${items.length}）`;
     renderCards();
-  }catch(e){ $('#cards').innerHTML=`<div class="empty">${esc(e.message)}<br><br><button class="btn accent" onclick="doRefresh()">立即刷新清单</button></div>`; $('#countLine').textContent=''; }
+  }catch(e){ const cc=$('#cards'); if(cc)cc.innerHTML=`<div class="empty">${esc(e.message)}<br><br><button class="btn accent" onclick="doRefresh()">立即刷新清单</button></div>`; const cl=$('#countLine'); if(cl)cl.textContent=''; }
   if(jobShown)showJob(jobShown);
 }
 function renderCards(){
@@ -433,15 +434,18 @@ async function renderThemes(){
     <div class="toolbar"><div class="search-wrap"><input id="tq" placeholder="搜索主题..."></div></div>
     <div id="tcards">…</div>`;
   const draw=async(q)=>{
-    const j=await api('/api/themes?q='+encodeURIComponent(q));
-    _themeCache=j.items;
-    $('#tcards').innerHTML=j.items.map((t,i)=>`
+    try{
+      const j=await api('/api/themes?q='+encodeURIComponent(q));
+      _themeCache=j.items;
+      const tcards=$('#tcards'); if(!tcards)return;
+      tcards.innerHTML=j.items.map((t,i)=>`
       <div class="plugin-card" style="cursor:default">
         <div class="p-icon" style="background:${iconColor(t.name)}">${esc(t.name[0].toUpperCase())}</div>
         <div class="p-body"><div class="p-name">${esc(t.name)}</div><div class="p-author">${esc(t.author)}</div>
         <div class="p-tags"><span class="tag">${esc(t.repo)}</span></div></div>
         <div class="p-actions">${t.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="installTheme(${i})">安装</button>`}</div>
       </div>`).join('')||'<div class="empty">无匹配</div>';
+    }catch(e){ toast(e.message); }
   };
   draw('');
   let th;$('#tq').addEventListener('input',e=>{clearTimeout(th);th=setTimeout(()=>draw(e.target.value.trim()),250);});

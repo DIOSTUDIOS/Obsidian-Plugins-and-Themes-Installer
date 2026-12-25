@@ -51,3 +51,9 @@
 - 根因：`renderSettings` 里 `esc(cfg.cache_days||7)`，`cache_days` 是数字（默认 7），`(7).replace` 报错；该 async 无 catch → unhandledrejection。
 - 修复：`esc()` 改为 `String(s==null?'':s).replace(...)`，数字/布尔/null 一律安全。
 - 教训：`esc()` 只该接字符串，接数字必炸；以后渲染配置值统一先 String 化。
+
+## v20261225.005 —— 修异步竞态：视图切走后写 null 元素
+
+- 现象：红条 `Promise: Cannot set properties of null (setting 'innerHTML')`。
+- 根因：`renderPluginList`/主题 `draw()` 在 `await api(...)` 后无守卫地写 `#cards`/`#tcards`；用户 await 期间切到别的视图，元素已随 innerHTML 重建消失 → 写 null 崩溃（catch 分支同样裸奔）。
+- 修复：await 后先 `if(!document.getElementById('cards'))return;`；catch 分支与 `#countLine` 写入全部判空；主题 `draw()` 包 try/catch。
