@@ -31,3 +31,9 @@
 - pywebview 独立窗口（不弹浏览器标签页）
 - SMB vault 路径的交互会话验收
 - 更新 vault 默认值 / 首次运行引导
+
+## v20261225.002 —— 修 bat 编码 bug（Windows 双击报错）
+
+- ⚠️ 现象：双击 `obp-gui.bat` 吐乱码 `'昏繍琛岋細…?cd' 不是内部或外部命令`，`set`/`if` 整行崩。
+- 根因：bat 存成 UTF-8（含中文注释），但中文版 cmd.exe 按 GBK 读 .bat；UTF-8 中文被错读成 GBK，乱码字节里带 `"` 打乱引号配对 → 解析全崩。bat 启动器不能是 UTF-8 带中文。
+- 修复：`obp-gui.bat` 改纯 ASCII + CRLF（`file` 确认 "DOS batch file, ASCII text, with CRLF"），加 `chcp 65001 >nul` 让 server 的 UTF-8 输出正常显示；中文说明移到 README.md。
