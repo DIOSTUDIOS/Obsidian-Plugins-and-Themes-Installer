@@ -1,0 +1,33 @@
+# obsplugins-gui devlog
+
+## v20261225.001 —— P1 完成：本地 Web 封装 + Windows 端到端验证
+
+**日期**：2026-12-25
+**范围**：把 obsplugins 核心封装成本地 Web GUI，复刻 Obsidian「第三方插件」市场界面，可在 Windows 上双击运行。
+
+### 完成项
+
+- `server.py`：标准库 http.server + ThreadingHTTPServer，把核心函数包成 HTTP API（/api/state、/api/plugins、/api/install、/api/update、/api/refresh、/api/check-updates、/api/themes、/api/enable、/api/config、/api/job），耗时操作走后台线程 + 日志流
+- `static/index.html`：深色主题复刻 Obsidian 插件市场 UI（搜索、按下载量/名称/作者排序、筛选、卡片详情弹窗、已安装/主题/设置视图、任务日志面板）
+- `scripts/obp-gui.bat`：Windows 双击入口（设 OBSIDIAN_PLUGINS_HOME + 启动 server + 自动开浏览器）
+- `scripts/obp-gui.sh`：Linux 测试入口
+- `scripts/sync_core.sh`：从 obsplugins 主项目同步核心到 vendor/
+- `vendor/obsidian_plugins.py`：核心副本（v1.0.0）
+
+### 验证记录
+
+- Linux（dioserver）：refresh → search → install obsidian-mind-map → 文件落盘，installed 接口反映
+- Windows（DIOMateBook, Python 3.14.11）：server 启动 HTTP 200；config 设 vault=C:\Users\amos\obp_vault；install obsidian-outliner 从 gh-proxy 下载（main.js/styles.css/manifest.json）落盘到 vault\.obsidian\plugins\obsidian-outliner；community-plugins.json 写入；installed/search 接口正常
+
+### 踩坑
+
+- ⚠️ Windows 控制台默认代码页 GBK，server 启动打印 `⚠️` emoji 时 `UnicodeEncodeError` 崩溃。修复：启动前对 sys.__stdout__/sys.__stderr__ 调用 `reconfigure(encoding='utf-8', errors='replace')`，并把打印里的 ⚠️ 改成 ASCII `[!]`。
+- ⚠️ Windows 非交互 SSH 会话看不到映射盘 X:（mapped drives 显示"不可用"）且 UNC 直连被拒绝（无 SMB 凭据）。因此 SMB vault 路径的最终验收必须在用户交互会话（双击 bat）下完成；SSH 侧只能验证本地 vault 路径。bat 在交互会话下 X: 可用，不改代码。
+- ⚠️ 端口 8765 在测试过程中被残留 python 进程占用导致 `WinError 10013`；杀掉残留进程后恢复。 bat 默认 8765，用户遇到端口冲突时可设 `OBP_GUI_PORT`。
+
+### 待办（P2）
+
+- PyInstaller 打包为单文件 `obp.exe`
+- pywebview 独立窗口（不弹浏览器标签页）
+- SMB vault 路径的交互会话验收
+- 更新 vault 默认值 / 首次运行引导

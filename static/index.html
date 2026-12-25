@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第三方插件 — obp</title>
+<style>
+:root{
+  /* Obsidian dark 变量（官方值） */
+  --background-primary:#1e1e1e;
+  --background-secondary:#262626;
+  --background-secondary-alt:#2a2a2a;
+  --background-modifier-border:#363636;
+  --background-modifier-hover:#2f2f2f;
+  --text-normal:#dcddde;
+  --text-muted:#9a9a9a;
+  --text-faint:#666;
+  --text-title:#f3f3f3;
+  --interactive-accent:#7c79df;
+  --interactive-accent-hover:#9a97f0;
+  --hsl-accent-contrast:#fff;
+  --danger:#e5484d;
+  --success:#4aa564;
+  --radius:6px;
+  font-size:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--background-primary);color:var(--text-normal);
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei",Roboto,sans-serif;
+  display:flex;flex-direction:column;
+}
+/* ---------- 顶栏 ---------- */
+header{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 18px;border-bottom:1px solid var(--background-modifier-border);
+  background:var(--background-primary);position:sticky;top:0;z-index:5;
+}
+header .logo{font-weight:600;color:var(--text-title);white-space:nowrap}
+header .vault{
+  color:var(--text-muted);font-size:12px;max-width:46ch;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+header .vault.bad{color:var(--danger)}
+header .spacer{flex:1}
+.btn{
+  background:var(--background-secondary-alt);color:var(--text-normal);
+  border:1px solid var(--background-modifier-border);border-radius:var(--radius);
+  padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap;
+}
+.btn:hover{background:var(--background-modifier-hover)}
+.btn.accent{background:var(--interactive-accent);border-color:var(--interactive-accent);color:var(--hsl-accent-contrast)}
+.btn.accent:hover{background:var(--interactive-accent-hover)}
+.btn:disabled{opacity:.45;cursor:default}
+/* ---------- 布局 ---------- */
+main{display:flex;flex:1;min-height:0}
+nav{
+  width:230px;flex-shrink:0;padding:14px 10px;border-right:1px solid var(--background-modifier-border);
+  background:var(--background-secondary);display:flex;flex-direction:column;gap:2px;
+}
+.nav-item{
+  padding:8px 12px;border-radius:var(--radius);cursor:pointer;color:var(--text-normal);
+  display:flex;align-items:center;gap:8px;user-select:none;
+}
+.nav-item:hover{background:var(--background-modifier-hover)}
+.nav-item.active{background:var(--background-modifier-hover);color:var(--text-title);font-weight:500}
+.nav-item .badge{
+  margin-left:auto;font-size:11px;background:var(--interactive-accent);color:#fff;
+  border-radius:10px;padding:1px 7px;
+}
+.nav-sep{height:1px;background:var(--background-modifier-border);margin:10px 6px}
+section.content{flex:1;overflow-y:auto;padding:20px 26px 60px}
+h2.view-title{font-size:20px;color:var(--text-title);font-weight:600;margin-bottom:14px}
+/* ---------- 工具条 ---------- */
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:14px;position:sticky;top:0;background:var(--background-primary);padding:8px 0;z-index:4}
+.search-wrap{flex:1;position:relative}
+.search-wrap input{
+  width:100%;background:var(--background-secondary);border:1px solid var(--background-modifier-border);
+  border-radius:var(--radius);color:var(--text-normal);padding:8px 12px;font-size:14px;outline:none;
+}
+.search-wrap input:focus{border-color:var(--interactive-accent)}
+select.btn{appearance:none;padding-right:26px;
+  background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6"><path d="M0 0l5 6 5-6z" fill="%238f8f8f"/></svg>');
+  background-repeat:no-repeat;background-position:right 9px center}
+.filter-menu{position:relative}
+.filter-panel{
+  position:absolute;right:0;top:38px;background:var(--background-secondary-alt);
+  border:1px solid var(--background-modifier-border);border-radius:var(--radius);
+  min-width:180px;box-shadow:0 6px 24px rgba(0,0,0,.4);display:none;z-index:9;overflow:hidden;
+}
+.filter-panel.open{display:block}
+.filter-panel div{padding:9px 14px;cursor:pointer}
+.filter-panel div:hover{background:var(--background-modifier-hover)}
+.filter-panel div.sel{color:var(--interactive-accent-hover)}
+.count-line{color:var(--text-muted);font-size:12px;margin:2px 0 10px}
+/* ---------- 插件卡片 ---------- */
+.plugin-card{
+  display:flex;gap:14px;padding:16px;border:1px solid var(--background-modifier-border);
+  border-radius:var(--radius);background:var(--background-secondary);margin-bottom:10px;cursor:pointer;
+}
+.plugin-card:hover{border-color:#4a4a4a}
+.p-icon{
+  width:44px;height:44px;flex-shrink:0;border-radius:10px;display:flex;align-items:center;justify-content:center;
+  font-size:20px;font-weight:600;color:#fff;
+}
+.p-body{flex:1;min-width:0}
+.p-name{font-weight:600;color:var(--text-title);font-size:15px}
+.p-author{color:var(--text-muted);font-size:12.5px;margin:2px 0 6px}
+.p-desc{font-size:13px;color:var(--text-normal);opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.p-tags{margin-top:7px;display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-size:11.5px;color:var(--text-muted);background:var(--background-primary);border:1px solid var(--background-modifier-border);border-radius:4px;padding:2px 7px}
+.tag.warn{color:#d9a441}
+.tag.rm{color:var(--danger)}
+.p-actions{display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex-shrink:0}
+.btn.installed{background:transparent;border-color:var(--background-modifier-border);color:var(--text-muted)}
+.btn.update{background:var(--interactive-accent);color:#fff;border-color:var(--interactive-accent)}
+/* ---------- 任务日志 ---------- */
+.jobbox{
+  border:1px solid var(--background-modifier-border);border-radius:var(--radius);
+  background:#141414;margin-bottom:16px;display:none;
+}
+.jobbox.show{display:block}
+.jobbox .jobhead{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--background-modifier-border);font-size:13px}
+.jobbox .jobhead .st{font-size:12px;padding:2px 8px;border-radius:4px}
+.st.running{background:#2c3a52;color:#9db9e8}
+.st.done{background:#1f3a2a;color:#7fce9d}
+.st.failed{background:#472224;color:#f08080}
+.joblog{max-height:220px;overflow-y:auto;padding:10px 14px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:#c8c8c8}
+/* ---------- 设置 ---------- */
+.settings{max-width:640px}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:600;color:var(--text-title);margin-bottom:5px}
+.field .hint{font-size:12px;color:var(--text-muted);margin-top:4px;line-height:1.5}
+.field input,.field textarea{
+  width:100%;background:var(--background-secondary);border:1px solid var(--background-modifier-border);
+  border-radius:var(--radius);color:var(--text-normal);padding:8px 12px;font-size:13.5px;outline:none;
+  font-family:ui-monospace,Consolas,monospace;
+}
+.field input:focus,.field textarea:focus{border-color:var(--interactive-accent)}
+/* ---------- 弹窗 ---------- */
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:20}
+.modal-mask.open{display:flex}
+.modal{
+  width:min(680px,92vw);max-height:84vh;overflow-y:auto;background:var(--background-primary);
+  border:1px solid var(--background-modifier-border);border-radius:10px;padding:22px 24px;
+  box-shadow:0 16px 60px rgba(0,0,0,.6);
+}
+.modal h3{color:var(--text-title);font-size:18px;margin-bottom:2px}
+.modal .sub{color:var(--text-muted);font-size:13px;margin-bottom:14px}
+.modal table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+.modal th,.modal td{border-bottom:1px solid var(--background-modifier-border);padding:6px 8px;text-align:left;color:var(--text-normal)}
+.modal th{color:var(--text-muted);font-weight:500}
+.kv{font-size:13px;line-height:1.9}
+.kv b{color:var(--text-muted);font-weight:500;margin-right:8px}
+a{color:var(--interactive-accent-hover);text-decoration:none}
+a:hover{text-decoration:underline}
+/* ---------- 提示 ---------- */
+.empty{color:var(--text-muted);text-align:center;padding:50px 0;font-size:14px}
+.toast{
+  position:fixed;bottom:22px;left:50%;transform:translateX(-50%);
+  background:var(--background-secondary-alt);border:1px solid var(--background-modifier-border);
+  padding:10px 18px;border-radius:8px;font-size:13px;display:none;z-index:30;
+  box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:70vw;
+}
+.loadmore{display:block;margin:14px auto;}
+.toggle{width:34px;height:18px;border-radius:10px;background:var(--background-modifier-border);position:relative;cursor:pointer;flex-shrink:0}
+.toggle.on{background:var(--interactive-accent)}
+.toggle i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+.toggle.on i{left:18px}
+@media (max-width:760px){nav{display:none}.plugin-card{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">obp · Obsidian 插件安装器</span>
+  <span class="vault" id="vaultChip">…</span>
+  <span class="spacer"></span>
+  <button class="btn" id="btnRefreshList">刷新清单</button>
+  <button class="btn" id="btnCheckUpdates">检查更新</button>
+  <button class="btn accent" id="btnUpdateAll">全部更新</button>
+</header>
+<main>
+  <nav>
+    <div class="nav-item active" data-view="plugins">社区插件</div>
+    <div class="nav-item" data-view="themes">主题</div>
+    <div class="nav-item" data-view="installed">已安装 <span class="badge" id="installedBadge" style="display:none">0</span></div>
+    <div class="nav-sep"></div>
+    <div class="nav-item" data-view="settings">设置</div>
+  </nav>
+  <section class="content" id="content"></section>
+</main>
+
+<div class="modal-mask" id="modalMask"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+let state=null, view='plugins', filter='all', sort='downloads', query='';
+let offset=0, items=[], total=0, pollTimer=null, jobShown=null;
+
+/* ---------- 工具 ---------- */
+function toast(msg,ms=3500){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms);}
+async function api(path,opts){const r=await fetch(path,opts);const j=await r.json();if(j.error)throw new Error(j.error);return j;}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);}
+function fmt(n){return n>=1000?n.toLocaleString('en-US'):n;}
+function iconColor(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return `hsl(${h},42%,46%)`;}
+
+/* ---------- 初始化 ---------- */
+async function boot(){
+  try{ state=await api('/api/state'); }catch(e){ toast('服务未就绪：'+e.message); return; }
+  renderVault();
+  renderView();
+  pollJob();
+}
+function renderVault(){
+  const c=$('#vaultChip');
+  c.textContent = state.vault_ok?('vault：'+state.vault):'⚠ 未配置 vault — 请先打开「设置」';
+  c.className='vault'+(state.vault_ok?'':' bad');
+}
+
+/* ---------- 导航 ---------- */
+document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>{
+  view=el.dataset.view;
+  document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===el));
+  renderView();
+}));
+
+function renderView(){
+  if(view==='plugins')renderPluginList(false);
+  else if(view==='themes')renderThemes();
+  else if(view==='installed')renderInstalled();
+  else renderSettings();
+}
+
+/* ---------- 社区插件列表 ---------- */
+async function renderPluginList(reset){
+  if(reset!==false){offset=0;items=[];}
+  const c=$('#content');
+  c.innerHTML=`
+    <h2 class="view-title">第三方插件</h2>
+    <div class="jobbox" id="jobbox"><div class="jobhead"><b id="jobKind"></b><span class="st running" id="jobSt">running</span><span class="spacer"></span><button class="btn" onclick="hideJob()">收起</button></div><pre class="joblog" id="jobLog"></pre></div>
+    <div class="toolbar">
+      <div class="search-wrap"><input id="q" placeholder="搜索..." value="${esc(query)}"></div>
+      <select class="btn" id="sortSel">
+        <option value="downloads" ${sort==='downloads'?'selected':''}>按下载量</option>
+        <option value="name" ${sort==='name'?'selected':''}>按名称</option>
+        <option value="author" ${sort==='author'?'selected':''}>按作者</option>
+      </select>
+      <div class="filter-menu">
+        <button class="btn" id="filterBtn">筛选 ${filter!=='all'?'·':''}</button>
+        <div class="filter-panel" id="filterPanel">
+          <div data-f="all" class="${filter==='all'?'sel':''}">全部</div>
+          <div data-f="installed" class="${filter==='installed'?'sel':''}">已安装</div>
+          <div data-f="updatable" class="${filter==='updatable'?'sel':''}">有更新</div>
+          <div data-f="uninstalled" class="${filter==='uninstalled'?'sel':''}">未安装</div>
+        </div>
+      </div>
+    </div>
+    <div class="count-line" id="countLine">…</div>
+    <div id="cards"></div>`;
+  const qEl=$('#q');
+  let th; qEl.addEventListener('input',()=>{clearTimeout(th);th=setTimeout(()=>{query=qEl.value.trim();renderPluginList(true);},250);});
+  $('#sortSel').addEventListener('change',e=>{sort=e.target.value;renderPluginList(true);});
+  $('#filterBtn').addEventListener('click',e=>{e.stopPropagation();$('#filterPanel').classList.toggle('open');});
+  document.addEventListener('click',()=>$('#filterPanel').classList.remove('open'),{once:true});
+  $('#filterPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{filter=d.dataset.f;renderPluginList(true);}));
+  try{
+    const j=await api(`/api/plugins?q=${encodeURIComponent(query)}&sort=${sort}&filter=${filter}&offset=${offset}&limit=60`);
+    if(offset===0)items=j.items;else items=items.concat(j.items);
+    total=j.total;
+    $('#countLine').textContent=`匹配 ${total} 个（显示 ${items.length}）`;
+    renderCards();
+  }catch(e){ $('#cards').innerHTML=`<div class="empty">${esc(e.message)}<br><br><button class="btn accent" onclick="doRefresh()">立即刷新清单</button></div>`; $('#countLine').textContent=''; }
+  if(jobShown)showJob(jobShown);
+}
+function renderCards(){
+  const wrap=$('#cards'); if(!wrap)return;
+  wrap.innerHTML=items.map(r=>{
+    let btn;
+    if(r.removed) btn=`<button class="btn installed" disabled>已下架</button>`;
+    else if(r.latest) btn=`<button class="btn update" onclick="event.stopPropagation();doInstall('${r.id}')">更新 v${esc(r.installed)}→v${esc(r.latest)}</button>`;
+    else if(r.installed) btn=`<button class="btn installed" disabled>已安装 v${esc(r.installed)}</button>`;
+    else btn=`<button class="btn accent" onclick="event.stopPropagation();doInstall('${r.id}')">安装</button>`;
+    const tags=[`<span class="tag">${fmt(r.downloads)} 下载</span>`];
+    if(r.latest)tags.push(`<span class="tag warn">可更新 v${esc(r.latest)}</span>`);
+    if(r.removed)tags.push(`<span class="tag rm">🚫 ${esc(r.removed)}</span>`);
+    return `<div class="plugin-card" onclick="openDetail('${r.id}')">
+      <div class="p-icon" style="background:${iconColor(r.id)}">${esc((r.name||'?')[0].toUpperCase())}</div>
+      <div class="p-body">
+        <div class="p-name">${esc(r.name)}</div>
+        <div class="p-author">${esc(r.author)}</div>
+        <div class="p-desc">${esc(r.desc)}</div>
+        <div class="p-tags">${tags.join('')}</div>
+      </div>
+      <div class="p-actions">${btn}</div>
+    </div>`;
+  }).join('') + (items.length<total?`<button class="btn loadmore" onclick="offset+=60;renderPluginList(false)">加载更多（还有 ${total-items.length} 个）</button>`:'');
+}
+
+/* ---------- 详情弹窗 ---------- */
+async function openDetail(id){
+  try{
+    const r=await api('/api/plugins/'+id);
+    const vers=Object.entries(r.stats_versions||{}).sort((a,b)=>b[1]-a[1]).slice(0,8)
+      .map(([v,n])=>`<tr><td>v${esc(v)}</td><td>${fmt(n)}</td></tr>`).join('');
+    $('#modal').innerHTML=`
+      <h3>${esc(r.name)}</h3>
+      <div class="sub">${esc(r.author)} · <a href="https://github.com/${esc(r.repo)}" target="_blank">${esc(r.repo)}</a></div>
+      <div class="kv">
+        <div><b>插件 id</b>${esc(r.id)}</div>
+        <div><b>总下载量</b>${fmt(r.downloads)}（统计于 ${esc(r.stats_updated||'-')}）</div>
+        <div><b>状态</b>${r.installed?`已安装 v${esc(r.installed)}${r.latest?` · 可更新 → v${esc(r.latest)}`:' · 已是最新'}`:'未安装'}</div>
+        ${r.removed?`<div><b>下架原因</b>${esc(r.removed)}</div>`:''}
+      </div>
+      <p style="margin:12px 0;font-size:13.5px">${esc(r.desc)}</p>
+      ${vers?`<table><tr><th>版本</th><th>下载量</th></tr>${vers}</table>`:''}
+      <div style="display:flex;gap:8px;margin-top:14px">
+        ${r.removed?'':(r.latest?`<button class="btn update" onclick="doInstall('${r.id}')">更新</button>`:(r.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="doInstall('${r.id}')">安装</button>`))}
+        <button class="btn" onclick="closeModal()">关闭</button>
+      </div>`;
+    $('#modalMask').classList.add('open');
+  }catch(e){toast(e.message);}
+}
+function closeModal(){$('#modalMask').classList.remove('open');}
+$('#modalMask').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
+
+/* ---------- 任务 ---------- */
+function showJob(j){
+  jobShown=j.id;
+  const box=$('#jobbox'); if(!box)return;
+  box.classList.add('show');
+  $('#jobKind').textContent=j.kind;
+  const st=$('#jobSt'); st.textContent=j.status; st.className='st '+j.status;
+}
+function hideJob(){jobShown=null;const b=$('#jobbox');if(b)b.classList.remove('show');}
+function appendLog(lines){const el=$('#jobLog');if(!el)return;el.textContent+=lines.join('\n')+(lines.length?'\n':'');el.scrollTop=el.scrollHeight;}
+
+async function startJob(path,body){
+  try{
+    const j=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    jobShown=j.job; showJob({id:j.job,kind:j.job,status:'running'}); pollJob(true);
+  }catch(e){toast(e.message);}
+}
+async function pollJob(force){
+  clearTimeout(pollTimer);
+  try{
+    const s=await api('/api/job');
+    const j=s.running[0]|| (jobShown && s.recent.find(x=>x.id===jobShown));
+    if(j){
+      showJob(j);
+      if(j._since===undefined)j._since=0;
+      const lg=await api(`/api/job/${j.id}?since=${j._since}`);
+      if(lg.lines.length){appendLog(lg.lines);j._since=lg.next;}
+      if(lg.status!=='running'){
+        toast(lg.status==='done'?`✅ ${j.kind} 完成`:`❌ ${j.kind} 失败（详见任务日志）`);
+        jobShown=null;
+        await reloadState();
+        renderView();
+      }else pollTimer=setTimeout(()=>pollJob(true),800);
+      // running 时保持游标
+      const r2=s.running[0]; if(r2)r2._since=j._since;
+    }else if(jobShown){
+      // job 已消失，收尾
+      jobShown=null; await reloadState(); renderView();
+    }else{
+      pollTimer=setTimeout(()=>pollJob(),4000); // 空闲低频轮询
+    }
+  }catch(e){ pollTimer=setTimeout(()=>pollJob(),3000); }
+}
+
+function doRefresh(){startJob('/api/refresh');}
+function doInstall(id){startJob('/api/install',{id});}
+function doUpdateAll(){startJob('/api/update',{all:true});}
+function doCheckUpdates(){startJob('/api/check-updates');}
+$('#btnRefreshList').onclick=doRefresh;
+$('#btnCheckUpdates').onclick=doCheckUpdates;
+$('#btnUpdateAll').onclick=doUpdateAll;
+
+async function reloadState(){state=await api('/api/state');renderVault();updateBadge();}
+async function updateBadge(){
+  try{const j=await api('/api/installed');const b=$('#installedBadge');
+    b.textContent=j.items.length;b.style.display=j.items.length?'inline-block':'none';}catch(e){}
+}
+
+/* ---------- 已安装 ---------- */
+async function renderInstalled(){
+  const c=$('#content');
+  c.innerHTML=`<h2 class="view-title">已安装</h2>
+    <div class="jobbox" id="jobbox"><div class="jobhead"><b id="jobKind"></b><span class="st running" id="jobSt"></span><span class="spacer"></span><button class="btn" onclick="hideJob()">收起</button></div><pre class="joblog" id="jobLog"></pre></div>`;
+  try{
+    const j=await api('/api/installed');
+    updateBadge();
+    if(!j.items.length){c.innerHTML+='<div class="empty">当前 vault 还没装任何第三方插件。</div>';return;}
+    c.innerHTML+=j.items.map(r=>`
+      <div class="plugin-card">
+        <div class="p-icon" style="background:${iconColor(r.id)}">${esc((r.name||'?')[0].toUpperCase())}</div>
+        <div class="p-body">
+          <div class="p-name">${esc(r.name)} <span style="font-weight:400;color:var(--text-muted);font-size:12.5px">v${esc(r.installed)}</span></div>
+          <div class="p-author">${esc(r.author)}</div>
+          <div class="p-tags">
+            <span class="tag">${fmt(r.downloads)} 下载</span>
+            ${r.latest?`<span class="tag warn">可更新 v${esc(r.latest)}</span>`:''}
+            ${r.removed?`<span class="tag rm">🚫 已下架</span>`:''}
+          </div>
+        </div>
+        <div class="p-actions" style="flex-direction:row;align-items:center">
+          <div style="font-size:12px;color:var(--text-muted)">启用</div>
+          <div class="toggle ${r.enabled?'on':''}" onclick="toggleEnable('${r.id}',${!r.enabled})"><i></i></div>
+          ${r.latest?`<button class="btn update" onclick="doInstall('${r.id}')">更新</button>`:''}
+        </div>
+      </div>`).join('');
+  }catch(e){c.innerHTML+=`<div class="empty">${esc(e.message)}</div>`;}
+  if(jobShown)showJob(jobShown);
+}
+async function toggleEnable(id,on){
+  try{await api('/api/enable',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,enabled:on})});
+    toast(on?`已启用 ${id}（重启 Obsidian 生效）`:`已停用 ${id}`);renderInstalled();}catch(e){toast(e.message);}
+}
+
+/* ---------- 主题 ---------- */
+async function renderThemes(){
+  const c=$('#content');
+  c.innerHTML=`<h2 class="view-title">主题</h2>
+    <div class="jobbox" id="jobbox"><div class="jobhead"><b id="jobKind"></b><span class="st running" id="jobSt"></span><span class="spacer"></span><button class="btn" onclick="hideJob()">收起</button></div><pre class="joblog" id="jobLog"></pre></div>
+    <div class="toolbar"><div class="search-wrap"><input id="tq" placeholder="搜索主题..."></div></div>
+    <div id="tcards">…</div>`;
+  const draw=async(q)=>{
+    const j=await api('/api/themes?q='+encodeURIComponent(q));
+    $('#tcards').innerHTML=j.items.map(t=>`
+      <div class="plugin-card" style="cursor:default">
+        <div class="p-icon" style="background:${iconColor(t.name)}">${esc(t.name[0].toUpperCase())}</div>
+        <div class="p-body"><div class="p-name">${esc(t.name)}</div><div class="p-author">${esc(t.author)}</div>
+        <div class="p-tags"><span class="tag">${esc(t.repo)}</span></div></div>
+        <div class="p-actions">${t.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="startJob('/api/theme/install',{name:${JSON.stringify(t.name)}})">安装</button>`}</div>
+      </div>`).join('')||'<div class="empty">无匹配</div>';
+  };
+  draw('');
+  let th;$('#tq').addEventListener('input',e=>{clearTimeout(th);th=setTimeout(()=>draw(e.target.value.trim()),250);});
+  if(jobShown)showJob(jobShown);
+}
+
+/* ---------- 设置 ---------- */
+async function renderSettings(){
+  const c=$('#content');
+  const cfg=state.config||{};
+  c.innerHTML=`<h2 class="view-title">设置</h2>
+    <div class="jobbox" id="jobbox"><div class="jobhead"><b id="jobKind"></b><span class="st running" id="jobSt"></span><span class="spacer"></span><button class="btn" onclick="hideJob()">收起</button></div><pre class="joblog" id="jobLog"></pre></div>
+    <div class="settings">
+      <div class="field"><label>vault 路径</label>
+        <input id="sVault" value="${esc(cfg.vault||'')}" placeholder="例：C:\\Users\\你\\Documents\\我的库 或 \\\\192.168.3.102\\diobsidian">
+        <div class="hint">你电脑上 Obsidian 库的根目录（含 .obsidian 的那个文件夹）。别人使用时改成他自己的库路径即可。</div></div>
+      <div class="field"><label>Obsidian 版本（可选）</label>
+        <input id="sObs" value="${esc(cfg.obsidian_version||'')}" placeholder="留空 = 自动取官方最新版做兼容基准，如 1.12.2">
+        <div class="hint">决定「装哪个插件版本」的兼容基准，一般留空。</div></div>
+      <div class="field"><label>代理前缀（按尝试顺序，每行一个）</label>
+        <textarea id="sProxy" rows="4">${esc((cfg.proxies||[]).join('\n'))}</textarea>
+        <div class="hint">GitHub 下载加速前缀。空的一行代表直连兜底。国内一般保持默认。</div></div>
+      <div class="field"><label>清单缓存天数</label>
+        <input id="sCache" value="${esc(cfg.cache_days||7)}" style="max-width:120px">
+        <div class="hint">超过这个天数会自动重新拉取插件清单（约 12 秒）。</div></div>
+      <button class="btn accent" onclick="saveSettings()">保存设置</button>
+    </div>`;
+  if(jobShown)showJob(jobShown);
+}
+async function saveSettings(){
+  const body={vault:$('#sVault').value.trim(),obsidian_version:$('#sObs').value.trim(),
+    proxies:$('#sProxy').value.split('\n').map(x=>x.trim()),cache_days:parseInt($('#sCache').value)||7};
+  try{
+    const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    state=r; renderVault();
+    toast(r.vault_ok?'✅ 已保存':'⚠️ 已保存，但 vault 不可访问：'+r.vault);
+  }catch(e){toast(e.message);}
+}
+
+boot();
+updateBadge();
+</script>
+</body>
+</html>

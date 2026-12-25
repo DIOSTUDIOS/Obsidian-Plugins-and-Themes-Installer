@@ -1,0 +1,521 @@
+#!/usr/bin/env python3
+"""obp-gui server —— obsplugins 的本地 Web 封装（P1）。
+
+纯标准库：http.server + 后台线程跑 vendor/obsidian_plugins.py 的核心函数。
+前端 index.html 复刻 Obsidian「第三方插件」设置页。
+只监听 127.0.0.1，数据/缓存/配置全部沿用 obsplugins 的 OBSIDIAN_PLUGINS_HOME。
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlparse, parse_qs
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "vendor"))
+
+import obsidian_plugins as core  # noqa: E402
+
+VERSION = "0.1.0"
+PORT = int(os.environ.get("OBP_GUI_PORT", "8765"))
+AUTO_OPEN = os.environ.get("OBP_GUI_NO_OPEN", "") == ""
+
+# --------------------------------------------------------------------------- #
+# 全局状态
+# --------------------------------------------------------------------------- #
+STATE_LOCK = threading.Lock()
+JOBS: dict[str, dict] = {}          # job_id -> {kind, status, log[], done_at}
+JOB_SEQ = 0
+CURRENT_JOB: threading.local = threading.local()
+
+_cfg: dict | None = None
+_cfg_lock = threading.Lock()
+
+_INDEX_CACHE: dict = {"stamp": None, "plugins": [], "themes": []}
+
+
+def cfg() -> dict:
+    global _cfg
+    with _cfg_lock:
+        if _cfg is None:
+            _cfg = core.load_config()
+        return _cfg
+
+
+def save_cfg() -> None:
+    with _cfg_lock:
+        core.save_config(_cfg)
+
+
+# --- 把核心里所有 print 汇进当前 job 的日志 --------------------------------- #
+# Windows 控制台默认 GBK，强制 UTF-8 避免 emoji/中文打印崩溃
+for _s in (sys.__stdout__, sys.__stderr__):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class _Tee:
+    def __init__(self, fallback):
+        self.fallback = fallback
+
+    def write(self, text):
+        job = getattr(CURRENT_JOB, "job", None)
+        if job is not None and text:
+            with STATE_LOCK:
+                job["log"].append(text.rstrip("\n"))
+        else:
+            self.fallback.write(text)
+
+    def flush(self):
+        self.fallback.flush()
+
+
+sys.stdout = _Tee(sys.__stdout__)
+sys.stderr = _Tee(sys.__stderr__)
+
+
+# --------------------------------------------------------------------------- #
+# 任务（install / update / refresh 等耗时操作在后台线程跑）
+# --------------------------------------------------------------------------- #
+def start_job(kind: str, fn) -> str:
+    global JOB_SEQ
+    with STATE_LOCK:
+        for j in JOBS.values():
+            if j["status"] == "running":
+                return None  # 一次只跑一个写任务
+        JOB_SEQ += 1
+        job_id = f"j{JOB_SEQ}"
+        JOBS[job_id] = {"id": job_id, "kind": kind, "status": "running", "log": [], "result": None}
+
+    def runner():
+        CURRENT_JOB.job = JOBS[job_id]
+        try:
+            ok = fn()
+            JOBS[job_id]["status"] = "done" if ok else "failed"
+        except SystemExit as exc:  # 核心里的 sys.exit 转成任务失败
+            JOBS[job_id]["status"] = "failed"
+            code = exc.code
+            msg = code if isinstance(code, str) else f"exit {code}"
+            if msg:
+                JOBS[job_id]["log"].append(str(msg))
+        except Exception as exc:  # noqa: BLE001
+            JOBS[job_id]["status"] = "failed"
+            JOBS[job_id]["log"].append(f"❌ {type(exc).__name__}: {exc}")
+        JOBS[job_id]["done_at"] = time.time()
+
+    threading.Thread(target=runner, daemon=True).start()
+    return job_id
+
+
+def install_args(**over) -> SimpleNamespace:
+    ns = SimpleNamespace(refresh=False, obsidian=None, force=False,
+                         no_enable=False, no_overwrite=False, verify=True)
+    for k, v in over.items():
+        setattr(ns, k, v)
+    return ns
+
+
+def vault_ok() -> tuple[bool, str]:
+    v = cfg().get("vault") or ""
+    if not v:
+        return False, "尚未配置 vault（先在设置里填 vault 路径）"
+    try:
+        p = Path(v).expanduser()
+        if not p.is_dir():
+            return False, f"vault 不存在或不可访问：{v}"
+        return True, str(p)
+    except Exception as exc:  # noqa: BLE001
+        return False, f"vault 路径无效：{v}（{exc}）"
+
+
+# --------------------------------------------------------------------------- #
+# 索引（registry + stats + 已装状态），带内存缓存
+# --------------------------------------------------------------------------- #
+def latest_cache_path() -> Path:
+    return core.CACHE_DIR / "gui_latest.json"
+
+
+def load_latest() -> dict:
+    try:
+        return json.loads(latest_cache_path().read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def save_latest(d: dict) -> None:
+    core.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    latest_cache_path().write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+
+def index_stamp() -> tuple:
+    c = cfg()
+    ok, vault = vault_ok()
+    files = {}
+    for name in ("community-plugins", "community-plugin-stats", "community-css-themes"):
+        f = core.CACHE_DIR / f"{name}.json"
+        files[name] = (f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else (0, 0)
+    vault_m = 0
+    if ok:
+        pdir = Path(vault) / ".obsidian" / "plugins"
+        if pdir.is_dir():
+            vault_m = pdir.stat().st_mtime_ns
+    return (files, vault_m, c.get("vault"))
+
+
+def build_index(force: bool = False) -> dict:
+    stamp = index_stamp()
+    if not force and _INDEX_CACHE["stamp"] == stamp:
+        return _INDEX_CACHE
+    c = cfg()
+    reg = core.registry(c)
+    st = core.stats(c)
+    th = core.themes_list(c)
+    rm = core.removed_map(c)
+    latest = load_latest()
+
+    ok, vault = vault_ok()
+    plugins_dir = Path(vault) / ".obsidian" / "plugins" if ok else None
+    themes_dir = Path(vault) / ".obsidian" / "themes" if ok else None
+    enabled = set(core.read_enabled(plugins_dir)) if plugins_dir else set()
+
+    out = []
+    for e in reg:
+        pid = str(e.get("id", ""))
+        s = st.get(pid, {})
+        old = core.local_manifest(plugins_dir, pid) if plugins_dir else None
+        iv = str(old.get("version", "")) if old else None
+        lv = latest.get(pid)
+        entry = {
+            "id": pid,
+            "name": e.get("name", pid),
+            "author": e.get("author", ""),
+            "desc": e.get("description", ""),
+            "repo": e.get("repo", ""),
+            "downloads": int(s.get("downloads", 0) or 0),
+            "installed": iv,
+            "enabled": pid in enabled,
+            "removed": rm.get(pid.lower(), {}).get("reason") if pid.lower() in rm else None,
+        }
+        if iv and lv and core.newer(lv, iv):
+            entry["latest"] = lv
+        out.append(entry)
+
+    t_out = []
+    for t in th:
+        name = str(t.get("name", ""))
+        installed = bool(themes_dir and (themes_dir / name / "theme.css").exists()) if themes_dir else False
+        t_out.append({"name": name, "author": t.get("author", ""),
+                      "repo": t.get("repo") or (t.get("url") or "").replace("https://github.com/", ""),
+                      "installed": installed})
+
+    _INDEX_CACHE.update({"stamp": stamp, "plugins": out, "themes": t_out})
+    return _INDEX_CACHE
+
+
+def refresh_latest(ids: list[str]) -> None:
+    """按需解析这些插件的最新版并写入 gui_latest.json（update-check 用）。"""
+    c = cfg()
+    reg = core.registry(c)
+    target = core.obsidian_version(c, None)
+    latest = load_latest()
+    changed = False
+    for pid in ids:
+        e = core.find_entry(pid, reg)
+        if not e:
+            continue
+        try:
+            res = core.resolve_release(e, c, target)
+        except Exception:  # noqa: BLE001
+            res = None
+        if res:
+            latest[pid] = res[0]
+            changed = True
+    if changed:
+        save_latest(latest)
+        _INDEX_CACHE["stamp"] = None
+
+
+# --------------------------------------------------------------------------- #
+# HTTP
+# --------------------------------------------------------------------------- #
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):  # 静音访问日志
+        pass
+
+    # -- helpers ------------------------------------------------------------
+    def send_json(self, obj, status=200):
+        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def read_body(self) -> dict:
+        n = int(self.headers.get("Content-Length") or 0)
+        if not n:
+            return {}
+        try:
+            return json.loads(self.rfile.read(n).decode("utf-8"))
+        except Exception:  # noqa: BLE001
+            return {}
+
+    # -- routes --------------------------------------------------------------
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        p = u.path
+
+        if p in ("/", "/index.html"):
+            return self.serve_static("index.html")
+        if p.startswith("/static/"):
+            return self.serve_static(p[len("/static/"):])
+
+        if p == "/api/state":
+            ok, vault = vault_ok()
+            idx = build_index()
+            return self.send_json({
+                "version": VERSION,
+                "core_version": core.VERSION,
+                "vault": vault,
+                "vault_ok": ok,
+                "config": public_cfg(),
+                "cache_ready": bool(idx["plugins"]),
+                "counts": {"plugins": len(idx["plugins"]), "themes": len(idx["themes"])},
+            })
+
+        if p == "/api/plugins":
+            idx = build_index()
+            if not idx["plugins"]:
+                return self.send_json({"error": "尚未拉取清单（点右上角刷新清单）"})
+            kw = [k.lower() for k in (q.get("q", "").split()) if k]
+            flt = q.get("filter", "all")
+            sort = q.get("sort", "downloads")
+            limit = min(int(q.get("limit", "60")), 500)
+            off = int(q.get("offset", "0"))
+            rows = idx["plugins"]
+            if kw:
+                rows = [r for r in rows if all(
+                    k in " ".join((r["id"], r["name"], r["author"], r["desc"])).lower() for k in kw)]
+            if flt == "installed":
+                rows = [r for r in rows if r["installed"]]
+            elif flt == "updatable":
+                rows = [r for r in rows if r.get("latest")]
+            elif flt == "uninstalled":
+                rows = [r for r in rows if not r["installed"] and not r["removed"]]
+            key = {"downloads": lambda r: -r["downloads"],
+                   "name": lambda r: r["name"].lower(),
+                   "author": lambda r: (r["author"] or "zzz").lower()}[sort]
+            rows = sorted(rows, key=key)
+            return self.send_json({"total": len(rows), "offset": off,
+                                   "items": rows[off:off + limit]})
+
+        if p.startswith("/api/plugins/"):
+            pid = p.split("/")[3]
+            idx = build_index()
+            r = next((x for x in idx["plugins"] if x["id"] == pid), None)
+            if not r:
+                return self.send_json({"error": f"清单里没有 {pid}"}, 404)
+            st = core.stats(cfg()).get(pid, {})
+            vers = st.get("versions") or {}
+            return self.send_json({**r, "stats_versions": vers,
+                                   "stats_updated": st.get("updated")})
+
+        if p == "/api/themes":
+            idx = build_index(force=True if q.get("refresh") else False)
+            kw = (q.get("q", "") or "").lower()
+            rows = idx["themes"]
+            if kw:
+                rows = [r for r in rows if kw in " ".join((r["name"], r["author"])).lower()]
+            return self.send_json({"total": len(rows), "items": rows})
+
+        if p == "/api/installed":
+            ok, vault = vault_ok()
+            if not ok:
+                return self.send_json({"error": vault})
+            idx = build_index()
+            rows = [r for r in idx["plugins"] if r["installed"]]
+            return self.send_json({"items": rows})
+
+        if p == "/api/job":
+            with STATE_LOCK:
+                run = [j for j in JOBS.values() if j["status"] == "running"]
+                recent = sorted((j for j in JOBS.values() if j["status"] != "running"),
+                                key=lambda j: j.get("done_at", 0), reverse=True)[:5]
+            return self.send_json({"running": run, "recent": recent})
+
+        if p.startswith("/api/job/"):
+            jid = p.split("/")[3]
+            since = int(q.get("since", "0"))
+            with STATE_LOCK:
+                j = JOBS.get(jid)
+                if not j:
+                    return self.send_json({"error": "no such job"}, 404)
+                lines = j["log"][since:]
+                return self.send_json({**{k: j[k] for k in ("id", "kind", "status")},
+                                       "lines": lines, "next": since + len(lines)})
+
+        return self.send_json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        p = urlparse(self.path).path
+
+        if p == "/api/install":
+            b = self.read_body()
+            pid = (b.get("id") or "").strip()
+            if not re.fullmatch(r"[\w.-]+", pid):
+                return self.send_json({"error": "非法插件 id"})
+            ok, msg = vault_ok()
+            if not ok:
+                return self.send_json({"error": msg})
+            verify = bool(b.get("verify", True))
+            jid = start_job(f"install:{pid}",
+                            lambda: core.install_plugin(pid, cfg(), install_args(verify=verify)))
+            if jid is None:
+                return self.send_json({"error": "已有任务在跑，稍后再试"})
+            return self.send_json({"job": jid})
+
+        if p == "/api/update":
+            b = self.read_body()
+            ok, msg = vault_ok()
+            if not ok:
+                return self.send_json({"error": msg})
+            ids = b.get("ids") or []
+            all_ = bool(b.get("all"))
+            jid = start_job("update:all" if all_ else f"update:{','.join(ids)[:80]}",
+                            lambda: core.cmd_update(cfg(), install_args(
+                                refresh=False, all=all_, plugin_ids=ids)) == 0)
+            if jid is None:
+                return self.send_json({"error": "已有任务在跑，稍后再试"})
+            return self.send_json({"job": jid})
+
+        if p == "/api/refresh":
+            jid = start_job("refresh", lambda: core.cmd_refresh(cfg(), install_args()) == 0)
+            if jid is None:
+                return self.send_json({"error": "已有任务在跑，稍后再试"})
+            return self.send_json({"job": jid})
+
+        if p == "/api/check-updates":
+            ok, msg = vault_ok()
+            if not ok:
+                return self.send_json({"error": msg})
+            idx = build_index()
+            ids = [r["id"] for r in idx["plugins"] if r["installed"]]
+            jid = start_job("check-updates",
+                            lambda: (refresh_latest(ids), True)[1])
+            if jid is None:
+                return self.send_json({"error": "已有任务在跑，稍后再试"})
+            return self.send_json({"job": jid, "count": len(ids)})
+
+        if p == "/api/theme/install":
+            b = self.read_body()
+            name = (b.get("name") or "").strip()
+            if not name:
+                return self.send_json({"error": "缺主题名"})
+            ok, msg = vault_ok()
+            if not ok:
+                return self.send_json({"error": msg})
+            jid = start_job(f"theme:{name}",
+                            lambda: core.cmd_theme_install(cfg(), SimpleNamespace(theme=name)) == 0)
+            if jid is None:
+                return self.send_json({"error": "已有任务在跑，稍后再试"})
+            return self.send_json({"job": jid})
+
+        if p == "/api/enable":
+            b = self.read_body()
+            ok, vault = vault_ok()
+            if not ok:
+                return self.send_json({"error": vault})
+            pid = (b.get("id") or "").strip()
+            pdir = Path(vault) / ".obsidian" / "plugins"
+            ids = core.read_enabled(pdir)
+            if b.get("enabled"):
+                if pid not in ids:
+                    ids.append(pid)
+            else:
+                ids = [i for i in ids if i != pid]
+            core.write_enabled(pdir, ids)
+            _INDEX_CACHE["stamp"] = None
+            return self.send_json({"ok": True})
+
+        if p == "/api/config":
+            b = self.read_body()
+            c = cfg()
+            if "vault" in b:
+                v = str(b["vault"]).strip().strip('"')
+                if v:
+                    c["vault"] = v
+            if "proxies" in b and isinstance(b["proxies"], list):
+                c["proxies"] = [str(x) for x in b["proxies"]]
+            if "obsidian_version" in b:
+                c["obsidian_version"] = b["obsidian_version"] or None
+            if "cache_days" in b:
+                c["cache_days"] = int(b["cache_days"])
+            save_cfg()
+            _INDEX_CACHE["stamp"] = None
+            ok, vault = vault_ok()
+            return self.send_json({"ok": True, "vault_ok": ok, "vault": vault,
+                                   "config": public_cfg()})
+
+        return self.send_json({"error": "not found"}, 404)
+
+    def serve_static(self, name: str):
+        name = name.replace("..", "")
+        f = HERE / "static" / name
+        if not f.is_file():
+            return self.send_json({"error": "not found"}, 404)
+        ext = f.suffix
+        mime = {".html": "text/html", ".css": "text/css", ".js": "application/javascript",
+                ".svg": "image/svg+xml"}.get(ext, "application/octet-stream")
+        data = f.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", f"{mime}; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def public_cfg() -> dict:
+    c = cfg()
+    return {"vault": c.get("vault"), "proxies": c.get("proxies"),
+            "obsidian_version": c.get("obsidian_version"), "cache_days": c.get("cache_days")}
+
+
+# --------------------------------------------------------------------------- #
+# 启动
+# --------------------------------------------------------------------------- #
+def main():
+    print(f"obp-gui {VERSION} · 核心 obsplugins {core.VERSION}")
+    print(f"配置目录：{core.HOME}")
+    ok, vault = vault_ok()
+    print(f"vault：{vault}{'' if ok else '  [!] 未配置或不可访问，打开页面后先设置'}")
+    httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    url = f"http://127.0.0.1:{PORT}"
+    print(f"界面：{url}   （Ctrl+C 停止）")
+    if AUTO_OPEN:
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
