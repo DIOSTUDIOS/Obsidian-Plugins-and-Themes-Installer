@@ -195,6 +195,11 @@ a:hover{text-decoration:underline}
 <div class="toast" id="toast"></div>
 
 <script>
+window.__err=function(m,src,ln){var d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;top:0;left:0;right:0;background:#7a1f24;color:#fff;padding:10px 14px;font:13px/1.5 ui-monospace,Consolas,monospace;z-index:99999;white-space:pre-wrap';document.body.appendChild(d);}d.textContent='JS错误: '+m+'  @ 行 '+ln;};
+window.onerror=function(m,s,l){window.__err(m,s,l);};
+window.addEventListener('unhandledrejection',function(e){window.__err('Promise: '+((e.reason&&(e.reason.message||e.reason))||e.reason));});
+</script>
+<script>
 const $=s=>document.querySelector(s);
 let state=null, view='plugins', filter='all', sort='downloads', query='';
 let offset=0, items=[], total=0, pollTimer=null, jobShown=null;
@@ -202,7 +207,7 @@ let offset=0, items=[], total=0, pollTimer=null, jobShown=null;
 /* ---------- 工具 ---------- */
 function toast(msg,ms=3500){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms);}
 async function api(path,opts){const r=await fetch(path,opts);const j=await r.json();if(j.error)throw new Error(j.error);return j;}
-function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function fmt(n){return n>=1000?n.toLocaleString('en-US'):n;}
 function iconColor(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return `hsl(${h},42%,46%)`;}
 
@@ -419,6 +424,8 @@ async function toggleEnable(id,on){
 }
 
 /* ---------- 主题 ---------- */
+let _themeCache=[];
+function installTheme(i){const t=_themeCache[i];if(!t)return;startJob('/api/theme/install',{name:t.name});}
 async function renderThemes(){
   const c=$('#content');
   c.innerHTML=`<h2 class="view-title">主题</h2>
@@ -427,12 +434,13 @@ async function renderThemes(){
     <div id="tcards">…</div>`;
   const draw=async(q)=>{
     const j=await api('/api/themes?q='+encodeURIComponent(q));
-    $('#tcards').innerHTML=j.items.map(t=>`
+    _themeCache=j.items;
+    $('#tcards').innerHTML=j.items.map((t,i)=>`
       <div class="plugin-card" style="cursor:default">
         <div class="p-icon" style="background:${iconColor(t.name)}">${esc(t.name[0].toUpperCase())}</div>
         <div class="p-body"><div class="p-name">${esc(t.name)}</div><div class="p-author">${esc(t.author)}</div>
         <div class="p-tags"><span class="tag">${esc(t.repo)}</span></div></div>
-        <div class="p-actions">${t.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="startJob('/api/theme/install',{name:${JSON.stringify(t.name)}})">安装</button>`}</div>
+        <div class="p-actions">${t.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="installTheme(${i})">安装</button>`}</div>
       </div>`).join('')||'<div class="empty">无匹配</div>';
   };
   draw('');

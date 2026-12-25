@@ -37,3 +37,10 @@
 - ⚠️ 现象：双击 `obp-gui.bat` 吐乱码 `'昏繍琛岋細…?cd' 不是内部或外部命令`，`set`/`if` 整行崩。
 - 根因：bat 存成 UTF-8（含中文注释），但中文版 cmd.exe 按 GBK 读 .bat；UTF-8 中文被错读成 GBK，乱码字节里带 `"` 打乱引号配对 → 解析全崩。bat 启动器不能是 UTF-8 带中文。
 - 修复：`obp-gui.bat` 改纯 ASCII + CRLF（`file` 确认 "DOS batch file, ASCII text, with CRLF"），加 `chcp 65001 >nul` 让 server 的 UTF-8 输出正常显示；中文说明移到 README.md。
+
+## v20261225.003 —— 修前端 JS 语法错误（页面打开但按钮全无响应）
+
+- 现象：页面能开，但点任何按钮/导航都没反应。
+- 根因：`esc()` 一行 `'}[c]);}` 少一个右括号，`.replace(...)` 未闭合 → 整段主 `<script>` 语法错误 → 浏览器拒绝执行 → 所有按钮/导航事件根本没绑上。
+- ⚠️ 教训：P1 之前只在 Linux 验证了 API + 落盘，从未真跑浏览器，JS 语法错误漏网。此后改 HTML/JS 必须 `node --check`（把 `<script>` 块抠出逐个检查）+ 真浏览器点一遍。
+- 顺带修：主题安装按钮 `JSON.stringify(t.name)` 塞进双引号 onclick，主题名含引号会截断属性 → 改 `installTheme(i)` 下标查表；页面顶部加 `window.onerror` 红条，脚本再崩可见。
