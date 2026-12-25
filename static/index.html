@@ -6,21 +6,21 @@
 <title>第三方插件 — obp</title>
 <style>
 :root{
-  /* Obsidian dark 变量（官方值） */
-  --background-primary:#1e1e1e;
-  --background-secondary:#262626;
-  --background-secondary-alt:#2a2a2a;
-  --background-modifier-border:#363636;
-  --background-modifier-hover:#2f2f2f;
-  --text-normal:#dcddde;
-  --text-muted:#9a9a9a;
-  --text-faint:#666;
-  --text-title:#f3f3f3;
-  --interactive-accent:#7c79df;
-  --interactive-accent-hover:#9a97f0;
-  --hsl-accent-contrast:#fff;
-  --danger:#e5484d;
-  --success:#4aa564;
+  /* Obsidian light 变量（官方值） */
+  --background-primary:#ffffff;
+  --background-secondary:#f2f3f5;
+  --background-secondary-alt:#fafafa;
+  --background-modifier-border:#dddddd;
+  --background-modifier-hover:rgba(0,0,0,.06);
+  --text-normal:#1e1e1e;
+  --text-muted:#878787;
+  --text-faint:#999999;
+  --text-title:#1e1e1e;
+  --interactive-accent:#705dcf;
+  --interactive-accent-hover:#7c6ddb;
+  --hsl-accent-contrast:#ffffff;
+  --danger:#d64545;
+  --success:#2e7d32;
   --radius:6px;
   font-size:14px;
 }
@@ -72,61 +72,56 @@ nav{
 .nav-sep{height:1px;background:var(--background-modifier-border);margin:10px 6px}
 section.content{flex:1;overflow-y:auto;padding:20px 26px 60px}
 h2.view-title{font-size:20px;color:var(--text-title);font-weight:600;margin-bottom:14px}
-/* ---------- 工具条 ---------- */
-.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:14px;position:sticky;top:0;background:var(--background-primary);padding:8px 0;z-index:4}
+/* ---------- 工具条（Obsidian 市场样式） ---------- */
+.toolbar{display:flex;gap:14px;align-items:center;margin-bottom:14px;position:sticky;top:0;background:var(--background-primary);padding:8px 0;z-index:4}
 .search-wrap{flex:1;position:relative}
+.search-wrap::before{content:'';position:absolute;left:11px;top:50%;transform:translateY(-50%);width:14px;height:14px;background:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"><circle cx="6.2" cy="6.2" r="4.6" fill="none" stroke="%23878787" stroke-width="1.6"/><path d="M9.8 9.8L13 13" stroke="%23878787" stroke-width="1.6"/></svg>');pointer-events:none}
 .search-wrap input{
-  width:100%;background:var(--background-secondary);border:1px solid var(--background-modifier-border);
-  border-radius:var(--radius);color:var(--text-normal);padding:8px 12px;font-size:14px;outline:none;
+  width:100%;background:var(--background-primary);border:1px solid var(--background-modifier-border);
+  border-radius:8px;color:var(--text-normal);padding:8px 12px 8px 34px;font-size:14px;outline:none;
 }
 .search-wrap input:focus{border-color:var(--interactive-accent)}
-select.btn{appearance:none;padding-right:26px;
-  background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6"><path d="M0 0l5 6 5-6z" fill="%238f8f8f"/></svg>');
-  background-repeat:no-repeat;background-position:right 9px center}
+select.btn{appearance:none;border:none;background:transparent;color:var(--text-normal);font-size:13.5px;cursor:pointer;padding:4px 2px}
 .filter-menu{position:relative}
+#filterBtn{border:none;background:transparent;color:var(--text-normal);font-size:13.5px;cursor:pointer;padding:4px 2px}
 .filter-panel{
-  position:absolute;right:0;top:38px;background:var(--background-secondary-alt);
-  border:1px solid var(--background-modifier-border);border-radius:var(--radius);
-  min-width:180px;box-shadow:0 6px 24px rgba(0,0,0,.4);display:none;z-index:9;overflow:hidden;
+  position:absolute;right:0;top:34px;background:var(--background-primary);
+  border:1px solid var(--background-modifier-border);border-radius:8px;
+  min-width:180px;box-shadow:0 6px 24px rgba(0,0,0,.12);display:none;z-index:9;overflow:hidden;
 }
 .filter-panel.open{display:block}
-.filter-panel div{padding:9px 14px;cursor:pointer}
+.filter-panel div{padding:9px 14px;cursor:pointer;font-size:13px}
 .filter-panel div:hover{background:var(--background-modifier-hover)}
-.filter-panel div.sel{color:var(--interactive-accent-hover)}
-.count-line{color:var(--text-muted);font-size:12px;margin:2px 0 10px}
-/* ---------- 插件卡片 ---------- */
+.filter-panel div.sel{color:var(--interactive-accent)}
+.count-line{color:var(--text-muted);font-size:12px;margin:2px 0 12px}
+/* ---------- 插件卡片（Obsidian 市场网格） ---------- */
+#cards,#tcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .plugin-card{
-  display:flex;gap:14px;padding:16px;border:1px solid var(--background-modifier-border);
-  border-radius:var(--radius);background:var(--background-secondary);margin-bottom:10px;cursor:pointer;
+  position:relative;display:flex;flex-direction:column;gap:4px;padding:14px 16px;
+  border:1px solid var(--background-modifier-border);border-radius:8px;
+  background:var(--background-primary);cursor:pointer;
 }
-.plugin-card:hover{border-color:#4a4a4a}
-.p-icon{
-  width:44px;height:44px;flex-shrink:0;border-radius:10px;display:flex;align-items:center;justify-content:center;
-  font-size:20px;font-weight:600;color:#fff;
-}
-.p-body{flex:1;min-width:0}
-.p-name{font-weight:600;color:var(--text-title);font-size:15px}
-.p-author{color:var(--text-muted);font-size:12.5px;margin:2px 0 6px}
-.p-desc{font-size:13px;color:var(--text-normal);opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.p-tags{margin-top:7px;display:flex;gap:8px;flex-wrap:wrap}
-.tag{font-size:11.5px;color:var(--text-muted);background:var(--background-primary);border:1px solid var(--background-modifier-border);border-radius:4px;padding:2px 7px}
-.tag.warn{color:#d9a441}
-.tag.rm{color:var(--danger)}
-.p-actions{display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex-shrink:0}
+.plugin-card:hover{border-color:#b9b9b9;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.p-name{font-weight:600;font-size:16px;color:var(--text-title);padding-right:74px;line-height:1.3}
+.p-author{font-size:12.5px;color:var(--text-muted)}
+.p-meta{font-size:12px;color:var(--text-muted);display:flex;gap:14px;margin:2px 0 8px}
+.p-desc{font-size:13px;color:var(--text-normal);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5;margin-top:auto}
+.p-actions{position:absolute;top:10px;right:12px}
+.p-actions .btn{padding:3px 10px;font-size:12px;border-radius:5px}
 .btn.installed{background:transparent;border-color:var(--background-modifier-border);color:var(--text-muted)}
 .btn.update{background:var(--interactive-accent);color:#fff;border-color:var(--interactive-accent)}
 /* ---------- 任务日志 ---------- */
 .jobbox{
   border:1px solid var(--background-modifier-border);border-radius:var(--radius);
-  background:#141414;margin-bottom:16px;display:none;
+  background:var(--background-secondary-alt);margin-bottom:16px;display:none;
 }
 .jobbox.show{display:block}
 .jobbox .jobhead{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--background-modifier-border);font-size:13px}
 .jobbox .jobhead .st{font-size:12px;padding:2px 8px;border-radius:4px}
-.st.running{background:#2c3a52;color:#9db9e8}
-.st.done{background:#1f3a2a;color:#7fce9d}
-.st.failed{background:#472224;color:#f08080}
-.joblog{max-height:220px;overflow-y:auto;padding:10px 14px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:#c8c8c8}
+.st.running{background:#e8effa;color:#2e5fae}
+.st.done{background:#e3f3e8;color:#2e7d32}
+.st.failed{background:#fbe9ea;color:#d64545}
+.joblog{max-height:220px;overflow-y:auto;padding:10px 14px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:var(--text-normal)}
 /* ---------- 设置 ---------- */
 .settings{max-width:640px}
 .field{margin-bottom:16px}
@@ -168,7 +163,7 @@ a:hover{text-decoration:underline}
 .toggle.on{background:var(--interactive-accent)}
 .toggle i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
 .toggle.on i{left:18px}
-@media (max-width:760px){nav{display:none}.plugin-card{flex-wrap:wrap}}
+@media (max-width:900px){nav{display:none}#cards{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}
 </style>
 </head>
 <body>
@@ -184,7 +179,6 @@ a:hover{text-decoration:underline}
   <nav>
     <div class="nav-item active" data-view="plugins">社区插件</div>
     <div class="nav-item" data-view="themes">主题</div>
-    <div class="nav-item" data-view="installed">已安装 <span class="badge" id="installedBadge" style="display:none">0</span></div>
     <div class="nav-sep"></div>
     <div class="nav-item" data-view="settings">设置</div>
   </nav>
@@ -208,8 +202,7 @@ let offset=0, items=[], total=0, pollTimer=null, jobShown=null;
 function toast(msg,ms=3500){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms);}
 async function api(path,opts){const r=await fetch(path,opts);const j=await r.json();if(j.error)throw new Error(j.error);return j;}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function fmt(n){return n>=1000?n.toLocaleString('en-US'):n;}
-function iconColor(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return `hsl(${h},42%,46%)`;}
+function fmt(n){if(n>=1e6)return (n/1e6).toFixed(1).replace(/\.0$/,'')+'M';if(n>=1e3)return (n/1e3).toFixed(1).replace(/\.0$/,'')+'K';return n;}
 
 /* ---------- 初始化 ---------- */
 async function boot(){
@@ -234,7 +227,6 @@ document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',(
 function renderView(){
   if(view==='plugins')renderPluginList(true);
   else if(view==='themes')renderThemes();
-  else if(view==='installed')renderInstalled();
   else renderSettings();
 }
 
@@ -258,7 +250,6 @@ async function renderPluginList(reset){
         <button class="btn" id="filterBtn">筛选 ${filter!=='all'?'·':''}</button>
         <div class="filter-panel" id="filterPanel">
           <div data-f="all" class="${filter==='all'?'sel':''}">全部</div>
-          <div data-f="installed" class="${filter==='installed'?'sel':''}">已安装</div>
           <div data-f="updatable" class="${filter==='updatable'?'sel':''}">有更新</div>
           <div data-f="uninstalled" class="${filter==='uninstalled'?'sel':''}">未安装</div>
         </div>
@@ -283,7 +274,7 @@ async function refreshCards(){
     if(!document.getElementById('cards'))return;
     if(offset===0)items=j.items;else items=items.concat(j.items);
     total=j.total;
-    const cl=$('#countLine'); if(cl)cl.textContent=`匹配 ${total} 个（显示 ${items.length}）`;
+    const cl=$('#countLine'); if(cl)cl.textContent=`当前显示了 ${Number(total).toLocaleString('en-US')} 个插件.`;
     renderCards();
   }catch(e){ if(myId!==searchSeq)return; const cc=$('#cards'); if(cc)cc.innerHTML=`<div class="empty">${esc(e.message)}<br><br><button class="btn accent" onclick="doRefresh()">立即刷新清单</button></div>`; const cl=$('#countLine'); if(cl)cl.textContent=''; }
   if(jobShown)showJob(jobShown);
@@ -296,18 +287,12 @@ function renderCards(){
     else if(r.latest) btn=`<button class="btn update" onclick="event.stopPropagation();doInstall('${r.id}')">更新 v${esc(r.installed)}→v${esc(r.latest)}</button>`;
     else if(r.installed) btn=`<button class="btn installed" disabled>已安装 v${esc(r.installed)}</button>`;
     else btn=`<button class="btn accent" onclick="event.stopPropagation();doInstall('${r.id}')">安装</button>`;
-    const tags=[`<span class="tag">${fmt(r.downloads)} 下载</span>`];
-    if(r.latest)tags.push(`<span class="tag warn">可更新 v${esc(r.latest)}</span>`);
-    if(r.removed)tags.push(`<span class="tag rm">🚫 ${esc(r.removed)}</span>`);
     return `<div class="plugin-card" onclick="openDetail('${r.id}')">
-      <div class="p-icon" style="background:${iconColor(r.id)}">${esc((r.name||'?')[0].toUpperCase())}</div>
-      <div class="p-body">
-        <div class="p-name">${esc(r.name)}</div>
-        <div class="p-author">${esc(r.author)}</div>
-        <div class="p-desc">${esc(r.desc)}</div>
-        <div class="p-tags">${tags.join('')}</div>
-      </div>
       <div class="p-actions">${btn}</div>
+      <div class="p-name">${esc(r.name)}</div>
+      <div class="p-author">作者：${esc(r.author)}</div>
+      <div class="p-meta"><span>⬇ ${fmt(r.downloads)}</span>${r.latest?`<span style="color:var(--interactive-accent)">可更新 v${esc(r.latest)}</span>`:''}${r.removed?`<span style="color:var(--danger)">已下架</span>`:''}</div>
+      <div class="p-desc">${esc(r.desc)}</div>
     </div>`;
   }).join('') + (items.length<total?`<button class="btn loadmore" onclick="offset+=60;renderPluginList(false)">加载更多（还有 ${total-items.length} 个）</button>`:'');
 }
@@ -391,46 +376,7 @@ $('#btnRefreshList').onclick=doRefresh;
 $('#btnCheckUpdates').onclick=doCheckUpdates;
 $('#btnUpdateAll').onclick=doUpdateAll;
 
-async function reloadState(){state=await api('/api/state');renderVault();updateBadge();}
-async function updateBadge(){
-  try{const j=await api('/api/installed');const b=$('#installedBadge');
-    b.textContent=j.items.length;b.style.display=j.items.length?'inline-block':'none';}catch(e){}
-}
-
-/* ---------- 已安装 ---------- */
-async function renderInstalled(){
-  const c=$('#content');
-  c.innerHTML=`<h2 class="view-title">已安装</h2>
-    <div class="jobbox" id="jobbox"><div class="jobhead"><b id="jobKind"></b><span class="st running" id="jobSt"></span><span class="spacer"></span><button class="btn" onclick="hideJob()">收起</button></div><pre class="joblog" id="jobLog"></pre></div>`;
-  try{
-    const j=await api('/api/installed');
-    updateBadge();
-    if(!j.items.length){c.innerHTML+='<div class="empty">当前 vault 还没装任何第三方插件。</div>';return;}
-    c.innerHTML+=j.items.map(r=>`
-      <div class="plugin-card">
-        <div class="p-icon" style="background:${iconColor(r.id)}">${esc((r.name||'?')[0].toUpperCase())}</div>
-        <div class="p-body">
-          <div class="p-name">${esc(r.name)} <span style="font-weight:400;color:var(--text-muted);font-size:12.5px">v${esc(r.installed)}</span></div>
-          <div class="p-author">${esc(r.author)}</div>
-          <div class="p-tags">
-            <span class="tag">${fmt(r.downloads)} 下载</span>
-            ${r.latest?`<span class="tag warn">可更新 v${esc(r.latest)}</span>`:''}
-            ${r.removed?`<span class="tag rm">🚫 已下架</span>`:''}
-          </div>
-        </div>
-        <div class="p-actions" style="flex-direction:row;align-items:center">
-          <div style="font-size:12px;color:var(--text-muted)">启用</div>
-          <div class="toggle ${r.enabled?'on':''}" onclick="toggleEnable('${r.id}',${!r.enabled})"><i></i></div>
-          ${r.latest?`<button class="btn update" onclick="doInstall('${r.id}')">更新</button>`:''}
-        </div>
-      </div>`).join('');
-  }catch(e){c.innerHTML+=`<div class="empty">${esc(e.message)}</div>`;}
-  if(jobShown)showJob(jobShown);
-}
-async function toggleEnable(id,on){
-  try{await api('/api/enable',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,enabled:on})});
-    toast(on?`已启用 ${id}（重启 Obsidian 生效）`:`已停用 ${id}`);renderInstalled();}catch(e){toast(e.message);}
-}
+async function reloadState(){state=await api('/api/state');renderVault();}
 
 /* ---------- 主题 ---------- */
 let _themeCache=[];
@@ -448,10 +394,10 @@ async function renderThemes(){
       const tcards=$('#tcards'); if(!tcards)return;
       tcards.innerHTML=j.items.map((t,i)=>`
       <div class="plugin-card" style="cursor:default">
-        <div class="p-icon" style="background:${iconColor(t.name)}">${esc(t.name[0].toUpperCase())}</div>
-        <div class="p-body"><div class="p-name">${esc(t.name)}</div><div class="p-author">${esc(t.author)}</div>
-        <div class="p-tags"><span class="tag">${esc(t.repo)}</span></div></div>
         <div class="p-actions">${t.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="installTheme(${i})">安装</button>`}</div>
+        <div class="p-name">${esc(t.name)}</div>
+        <div class="p-author">作者：${esc(t.author)}</div>
+        <div class="p-meta"><span>${esc(t.repo)}</span></div>
       </div>`).join('')||'<div class="empty">无匹配</div>';
     }catch(e){ toast(e.message); }
   };
@@ -494,7 +440,6 @@ async function saveSettings(){
 }
 
 boot();
-updateBadge();
 </script>
 </body>
 </html>
