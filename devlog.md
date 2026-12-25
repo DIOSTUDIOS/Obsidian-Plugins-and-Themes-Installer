@@ -57,3 +57,10 @@
 - 现象：红条 `Promise: Cannot set properties of null (setting 'innerHTML')`。
 - 根因：`renderPluginList`/主题 `draw()` 在 `await api(...)` 后无守卫地写 `#cards`/`#tcards`；用户 await 期间切到别的视图，元素已随 innerHTML 重建消失 → 写 null 崩溃（catch 分支同样裸奔）。
 - 修复：await 后先 `if(!document.getElementById('cards'))return;`；catch 分支与 `#countLine` 写入全部判空；主题 `draw()` 包 try/catch。
+
+## v20261225.006 —— 修 document 级关闭筛选面板监听器踩空
+
+- 现象：红条 `Uncaught TypeError: Cannot read properties of null (reading 'classList') @ 行271`。
+- 根因：`renderPluginList` 每次渲染注册 `document.addEventListener('click',()=>$('#filterPanel').classList.remove('open'),{once:true})`；点「设置」导航时视图先切走（filterPanel 随 innerHTML 销毁），click 冒泡到 document 后该监听器读 null.classList → 崩。
+- 修复：监听器内加 `const fp=$('#filterPanel'); if(fp)...` 守卫。
+- 全量复查：其余 `$('#...')` 直读直写均安全（常驻元素或元素自触发事件）。

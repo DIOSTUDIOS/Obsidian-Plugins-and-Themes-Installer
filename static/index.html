@@ -268,7 +268,7 @@ async function renderPluginList(reset){
   let th; qEl.addEventListener('input',()=>{clearTimeout(th);th=setTimeout(()=>{query=qEl.value.trim();renderPluginList(true);},250);});
   $('#sortSel').addEventListener('change',e=>{sort=e.target.value;renderPluginList(true);});
   $('#filterBtn').addEventListener('click',e=>{e.stopPropagation();$('#filterPanel').classList.toggle('open');});
-  document.addEventListener('click',()=>$('#filterPanel').classList.remove('open'),{once:true});
+  document.addEventListener('click',()=>{const fp=$('#filterPanel');if(fp)fp.classList.remove('open');},{once:true});
   $('#filterPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{filter=d.dataset.f;renderPluginList(true);}));
   try{
     const j=await api(`/api/plugins?q=${encodeURIComponent(query)}&sort=${sort}&filter=${filter}&offset=${offset}&limit=60`);
