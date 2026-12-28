@@ -7,7 +7,7 @@ obsplugins 的本地 Web 封装：复刻 Obsidian「第三方插件」市场界�
 ### Windows（DIOMateBook）
 
 1. 确保已装 Python 3.10+（`python --version`；没有就 `winget install -e --id Python.Python.3.12`）
-2. 双击 `scripts\obp-gui.bat` → 自动打开浏览器 `http://127.0.0.1:8899`
+2. 双击 `scripts\obp-gui.bat` → 弹出一个**独立应用窗口**（没有地址栏和标签页），关掉这个窗口程序就退出
 3. 第一次打开先进「设置」，把 **vault 路径**填成你的 Obsidian 库：
    - 映射盘：`X:\`
    - 或 UNC：`\\192.168.3.102\diobsidian`
@@ -27,6 +27,8 @@ scripts/obp-gui.sh
 「检查更新」是弹窗：三列表格列出已安装插件（插件 / 当前版本 / 可升级版本），可升级的排前面并高亮；「更新全部」按钮就在这个弹窗里（没有可升级项时禁用）。
 设置弹窗只有 vault 路径一个输入 + 保存 / 关闭两个按钮（其余自动处理，见「配置」）。
 
+**独立窗口**：优先用 pywebview 原生窗口（装了才用），没装就用本机 Edge / Chrome 的 `--app` 模式开一个专属窗口（`--user-data-dir` 指到 `~/.obsidianplugins/webprofile`，不复用你正在用的浏览器，也不加载扩展）。窗口起来后黑色控制台会自动隐藏，日志改看 `~/.obsidianplugins/gui.log`。两者都没有才退回普通浏览器。
+
 ## 配置
 
 配置与缓存目录由环境变量 `OBSIDIAN_PLUGINS_HOME` 决定（默认 `~/.obsidianplugins`，Windows 为 `%USERPROFILE%\.obsidianplugins`）。包含插件清单缓存、下载哈希记录、备份。
@@ -39,6 +41,8 @@ scripts/obp-gui.sh
 - 想临时覆盖版本可在设置里改配置文件的办法已取消；如需固定，直接改 `server.py` 的常量。
 
 端口默认 8899，冲突时设 `OBP_GUI_PORT=8888`。
+
+调试 / CI 用：`OBP_GUI_NO_OPEN=1`（或 `--no-window`）只起服务、不开任何窗口。
 
 ## 目录
 
@@ -54,18 +58,24 @@ scripts/obp-gui.sh
 
 仓库自带 GitHub Actions：推一个 `v*` tag（或在 Actions 页手动 Run workflow），会在 **windows-latest** 上用 PyInstaller 打包，跑一次冒烟测试（启动 exe → 请求 `/api/state`、`/api/plugins`、`/api/themes`，数量异常直接判失败），然后把 `opti-windows.zip` 挂到对应的 Release 上。
 
-产物是 `opti.exe` + 同目录的运行库和 `static/`，对方解压后双击 `opti.exe` 即可，浏览器自动打开 `http://127.0.0.1:8899`。
+产物是 `opti.exe` + 同目录的运行库和 `static/`，对方解压后双击 `opti.exe` 即可，自动弹出独立窗口（exe 里已打包 pywebview；若那台机器 WebView2 不可用，会自动退回 Edge app 窗口）。
 
 本地自己打一次（Windows，需 `pip install pyinstaller`）：
 
 ```powershell
-pyinstaller --noconfirm --clean --name opti --onedir --paths vendor --add-data=static:static server.py
+pip install pyinstaller "pywebview[winforms]"
+pyinstaller --noconfirm --clean --name opti --onedir --paths vendor --add-data=static:static `
+  --collect-all webview --collect-all pythonnet --collect-all clr_loader `
+  --hidden-import=clr --hidden-import=proxy_tools --hidden-import=bottle server.py
 ```
+
+`--collect-all webview` 那串不能省：pywebview 的平台后端是运行时动态导入的，PyInstaller 默认抓不到，"
+"漏了就是「exe 双击没反应 / 报 No module named」。pywebview 装不上也没关系，代码会自动退回 Edge app 窗口。
 
 注意：exe 必须在目标系统上打包（Linux 打不出 Windows exe）；PyInstaller 打的 exe 容易被 Windows Defender / 360 误报，分发前建议在 virustotal.com 查一次。
 
 ## 状态
 
 - **P1 已完成**：Linux + Windows 运行时、搜索、安装落盘、更新、主题接口全部验证通过。
-- **P2 进行中**：GitHub Actions 自动打包 `opti.exe`（本文件已在仓库）；pywebview 独立窗口待做。
+- **P2 已完成**：GitHub Actions 自动打包 `opti.exe`；独立窗口（pywebview → Edge/Chrome app 模式 → 普通浏览器三层降级）。
 - 详见 `devlog.md`。

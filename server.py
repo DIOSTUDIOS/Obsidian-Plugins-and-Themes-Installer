@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import base64
 import threading
@@ -193,15 +194,32 @@ class _Tee:
         self.fallback = fallback
 
     def write(self, text):
+        if text:
+            _log_file(text)
         job = getattr(CURRENT_JOB, "job", None)
-        if job is not None and text:
+        if job is not None:
             with STATE_LOCK:
                 job["log"].append(text.rstrip("\n"))
-        else:
-            self.fallback.write(text)
+        self.fallback.write(text)
 
     def flush(self):
         self.fallback.flush()
+
+
+# 控制台被隐藏（独立窗口模式）后，日志只能落文件，用来事后诊断
+GUI_LOG = core.HOME / "gui.log"
+_log_lock = threading.Lock()
+
+
+def _log_file(text: str):
+    try:
+        with _log_lock:
+            if GUI_LOG.exists() and GUI_LOG.stat().st_size > 400_000:
+                GUI_LOG.write_text("", encoding="utf-8")
+            with GUI_LOG.open("a", encoding="utf-8") as f:
+                f.write(text)
+    except OSError:
+        pass
 
 
 sys.stdout = _Tee(sys.__stdout__)
@@ -767,6 +785,101 @@ def public_cfg() -> dict:
 # --------------------------------------------------------------------------- #
 # 启动
 # --------------------------------------------------------------------------- #
+
+HEADLESS = not AUTO_OPEN or "--no-window" in sys.argv
+WINDOW_TITLE = "Obsidian Plugins & Theme Installer"
+
+
+def _hide_console():
+    """独立窗口起来后把控制台藏掉，看着就是个应用；日志改看 gui.log。"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+        if hwnd:
+            ctypes.windll.user32.ShowWindow(hwnd, 0)  # SW_HIDE
+    except Exception:
+        pass
+
+
+def _app_browsers():
+    """找本机 Edge / Chrome 可执行文件。"""
+    out = []
+    for env in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        base = os.environ.get(env)
+        if not base:
+            continue
+        for rel in (
+            os.path.join("Microsoft", "Edge", "Application", "msedge.exe"),
+            os.path.join("Google", "Chrome", "Application", "chrome.exe"),
+        ):
+            p = Path(base) / rel
+            if p.exists():
+                out.append(p)
+    return out
+
+
+def _open_app_window(url: str) -> bool:
+    """Edge/Chrome 的 app 模式：没有地址栏和标签页的独立窗口。
+
+    --user-data-dir 指到自己的目录，强制起一个专属进程（不复用用户正在用的
+    浏览器），进程会阻塞到窗口关闭，关窗口即退出，不留孤儿服务。
+    """
+    cands = _app_browsers()
+    if not cands:
+        return False
+    profile = core.HOME / "webprofile"
+    profile.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        str(cands[0]),
+        f"--app={url}",
+        f"--user-data-dir={profile}",
+        "--window-size=1180,820",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+    ]
+    print(f"独立窗口：{cands[0].name}（app 模式）")
+    try:
+        subprocess.run(cmd)
+        return True
+    except Exception as exc:
+        print(f"app 窗口失败：{exc}")
+        return False
+
+
+def _open_pywebview(url: str) -> bool:
+    """pywebview 原生窗口；没装或起不来就返回 False。"""
+    try:
+        import webview
+    except Exception:
+        return False
+
+    def _window_up():
+        _hide_console()
+        print(f"独立窗口已打开 · 日志：{GUI_LOG}")
+
+    try:
+        webview.create_window(
+            WINDOW_TITLE, url,
+            width=1180, height=820, min_size=(900, 600),
+            resizable=True, text_select=True,
+        )
+        print("独立窗口：pywebview")
+        webview.start(_window_up)  # 阻塞到窗口关闭
+        return True
+    except Exception as exc:
+        print(f"pywebview 窗口失败：{exc}")
+        return False
+
+
+def open_window(url: str) -> bool:
+    """优先原生窗口，退回浏览器 app 模式。返回 True 表示窗口已经关闭。"""
+    return _open_pywebview(url) or _open_app_window(url)
+
+
 def main():
     print(f"obp-gui {VERSION} · 核心 obsplugins {core.VERSION}")
     print(f"配置目录：{core.HOME}")
@@ -783,12 +896,27 @@ def main():
         oldest = max(ages)
         print(f"清单缓存：最旧一份 {oldest:.1f} 天前 · {CACHE_DAYS} 天内直接复用"
               f"{'（已超期，下次请求会重抓）' if oldest >= CACHE_DAYS else ''}")
+
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     url = f"http://127.0.0.1:{PORT}"
+
+    if HEADLESS:
+        print(f"界面：{url}   （无窗口模式，Ctrl+C 停止）")
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return
+
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    if open_window(url):
+        httpd.shutdown()
+        print("窗口已关闭 → 服务停止")
+        return
+
     print(f"界面：{url}   （Ctrl+C 停止）")
-    if AUTO_OPEN:
-        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     try:
+        webbrowser.open(url)
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass

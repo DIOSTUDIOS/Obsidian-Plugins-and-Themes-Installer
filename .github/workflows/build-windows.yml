@@ -21,13 +21,16 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install PyInstaller
-        run: python -m pip install --upgrade pip pyinstaller
+      - name: Install deps
+        run: python -m pip install --upgrade pip pyinstaller "pywebview[winforms]"
 
       - name: Build exe
         run: >
           pyinstaller --noconfirm --clean --name opti --onedir
-          --paths vendor --add-data=static:static server.py
+          --paths vendor --add-data=static:static
+          --collect-all webview --collect-all pythonnet --collect-all clr_loader
+          --hidden-import=clr --hidden-import=proxy_tools --hidden-import=bottle
+          server.py
 
       - name: Smoke test (启动 exe 并请求 API)
         run: |
@@ -45,6 +48,28 @@ jobs:
             if ($t.total -lt 500) { throw "主题清单数量异常: $($t.total)" }
             $h = Invoke-WebRequest -Uri http://127.0.0.1:8899/ -TimeoutSec 30
             Write-Host "index.html = $($h.RawContentLength) bytes"
+          } finally {
+            Get-Process opti -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+
+      - name: Window check (独立窗口，失败不挡发布)
+        continue-on-error: true
+        run: |
+          Start-Process -FilePath dist\opti\opti.exe
+          Start-Sleep -Seconds 20
+          try {
+            $procs = @(Get-Process opti -ErrorAction SilentlyContinue)
+            if ($procs.Count -eq 0) { throw "exe 没跑起来（无 opti 进程）" }
+            Write-Host "opti 进程数：$($procs.Count)"
+            $titles = @()
+            $titles += $procs | Where-Object { $_.MainWindowTitle } | ForEach-Object { "opti: $($_.MainWindowTitle)" }
+            $titles += Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | ForEach-Object { "msedge: $($_.MainWindowTitle)" }
+            if ($titles.Count -eq 0) {
+              Write-Host "⚠️ 没有带标题的主窗口：可能退回普通浏览器或窗口未就绪"
+            } else {
+              $titles | ForEach-Object { Write-Host "窗口 $_" }
+            }
+            "独立窗口检查：`n" + ($titles -join "`n") | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           } finally {
             Get-Process opti -ErrorAction SilentlyContinue | Stop-Process -Force
           }

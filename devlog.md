@@ -1,5 +1,33 @@
 # obsplugins-gui devlog
 
+## v20261228.010 —— 独立窗口（pywebview → Edge/Chrome app 模式 → 普通浏览器）
+
+**日期**：2026-12-28
+
+### 完成项
+- `server.py` 新增窗口层 `open_window()`，三层降级，任何一层失败都不影响「界面能用」：
+  1. `_open_pywebview()` —— 装了 pywebview 就用原生窗口（`webview.start(_window_up)` 阻塞到窗口关闭）；
+  2. `_open_app_window()` —— 本机 Edge / Chrome 的 `--app` 模式，专属 `--user-data-dir`；
+  3. 都没有 → `webbrowser.open()` + 控制台 Ctrl+C（原行为）。
+- 窗口起来后 `_hide_console()` 用 `GetConsoleWindow()` + `ShowWindow(SW_HIDE)` 把黑色控制台藏掉，看着就是个应用；日志改落 `~/.obsidianplugins/gui.log`（`_Tee` 现在无条件同时写控制台 + gui.log，超过 400 KB 自动截断重来）。
+- 关掉窗口即退出：窗口层阻塞返回后 `httpd.shutdown()`，服务不再留后台。
+- 新增 `HEADLESS`：`OBP_GUI_NO_OPEN=1` 或 `--no-window` 只起服务不开窗口（CI 用），HTTP 服务改在 daemon 线程里跑。
+- `scripts/obp-gui.bat`：末尾的无条件 `pause` 改成只在 `errorlevel` 非 0 时 pause，并在报错时提示 gui.log 路径。
+- Actions：`pip install "pywebview[winforms]"`，打包加 `--collect-all webview --collect-all pythonnet --collect-all clr_loader --hidden-import=clr --hidden-import=proxy_tools --hidden-import=bottle`；新增「Window check」步骤（起 exe 后读 `MainWindowTitle`，`continue-on-error: true`，先拿证据不挡发布）。
+
+### 验证记录
+- Linux 双模式实测（`/tmp/test_window_mode.py`，脚本自己起 `server.py` 再用 urllib 打自己）：
+  - 无窗口模式（8995）：`/api/state` 200（全新缓存目录，首次 9.9s，索引重建 8.90s 含联网抓 4 份清单）、`/api/plugins` 0.1s、`/api/themes` 132,526 字节、`/` 35,399 字节。
+  - 窗口模式（8996，Linux 上 pywebview 与 Edge 都没有 → 自动退回第三层）：四个端点同样正常，缓存已存在时索引 0.10s。
+  - `gui.log` 生成（604 字节）→ 隐藏控制台后日志有地方看。
+- Windows 上的 pywebview / Edge app 窗口由 Actions 的 Window check + 实机下载验证。
+
+### 踩坑
+- ⚠️ **bat 末尾的 `pause`**：独立窗口模式会隐藏控制台，若无条件 pause，会留下一个看不见、卡在「请按任意键」的 cmd 进程。只在出错时 pause。
+- ⚠️ **Edge app 模式必须带自己的 `--user-data-dir`**：否则会复用用户已经开着的浏览器实例，`subprocess.run` 立刻返回 → 关掉窗口服务还在跑，变成孤儿进程。带专属 profile 后 Chromium 起独立进程，阻塞到窗口关闭。
+- ⚠️ **pywebview 的 Windows 后端是运行时动态导入的**，PyInstaller 默认抓不到，必须 `--collect-all webview` 并显式 hidden-import `clr / proxy_tools / bottle`，漏了就是「双击 exe 没反应」或 `No module named`。
+- ⚠️ 原来 `_Tee` 在任务运行期间把 stdout 全部吞进任务日志、控制台什么都看不到；现在两边都写。
+
 ## v20261228.009 —— 上 GitHub 仓库 `DIOSTUDIOS/opti` + Actions 自动打包 Windows exe
 
 **日期**：2026-12-28
