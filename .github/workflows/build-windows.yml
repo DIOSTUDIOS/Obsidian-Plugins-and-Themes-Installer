@@ -1,0 +1,66 @@
+name: Build Windows EXE
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build exe
+        run: >
+          pyinstaller --noconfirm --clean --name opti --onedir
+          --paths vendor --add-data=static:static server.py
+
+      - name: Smoke test (启动 exe 并请求 API)
+        run: |
+          $env:OBP_GUI_NO_OPEN = "1"
+          Start-Process -FilePath dist\opti\opti.exe -WindowStyle Hidden
+          Start-Sleep -Seconds 10
+          try {
+            $s = Invoke-RestMethod -Uri http://127.0.0.1:8899/api/state -TimeoutSec 30
+            Write-Host "state: vault=$($s.vault) ok=$($s.vault_ok) ver=$($s.obsidian_version)"
+            $p = Invoke-RestMethod -Uri "http://127.0.0.1:8899/api/plugins?limit=1" -TimeoutSec 180
+            Write-Host "plugins total = $($p.total)"
+            if ($p.total -lt 1000) { throw "插件清单数量异常: $($p.total)" }
+            $t = Invoke-RestMethod -Uri "http://127.0.0.1:8899/api/themes" -TimeoutSec 180
+            Write-Host "themes total = $($t.total)"
+            if ($t.total -lt 500) { throw "主题清单数量异常: $($t.total)" }
+            $h = Invoke-WebRequest -Uri http://127.0.0.1:8899/ -TimeoutSec 30
+            Write-Host "index.html = $($h.RawContentLength) bytes"
+          } finally {
+            Get-Process opti -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+
+      - name: Zip dist
+        run: Compress-Archive -Path dist\opti -DestinationPath opti-windows.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opti-windows
+          path: opti-windows.zip
+
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: opti-windows.zip
+          generate_release_notes: true

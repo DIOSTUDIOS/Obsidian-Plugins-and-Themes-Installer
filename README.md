@@ -46,11 +46,26 @@ scripts/obp-gui.sh
 - `static/index.html` — 单文件 UI
 - `vendor/obsidian_plugins.py` — obsplugins 核心副本
 - `scripts/` — `obp-gui.bat` / `obp-gui.sh` / `sync_core.sh`
+- `.github/workflows/build-windows.yml` — GitHub Actions 自动打包 Windows exe
 
 核心改动永远在 `/storage/project/software/obsplugins` 主项目做，改完用 `scripts/sync_core.sh` 同步过来。
+
+## 打包成 Windows exe（分发给别人，对方不用装 Python）
+
+仓库自带 GitHub Actions：推一个 `v*` tag（或在 Actions 页手动 Run workflow），会在 **windows-latest** 上用 PyInstaller 打包，跑一次冒烟测试（启动 exe → 请求 `/api/state`、`/api/plugins`、`/api/themes`，数量异常直接判失败），然后把 `opti-windows.zip` 挂到对应的 Release 上。
+
+产物是 `opti.exe` + 同目录的运行库和 `static/`，对方解压后双击 `opti.exe` 即可，浏览器自动打开 `http://127.0.0.1:8899`。
+
+本地自己打一次（Windows，需 `pip install pyinstaller`）：
+
+```powershell
+pyinstaller --noconfirm --clean --name opti --onedir --paths vendor --add-data=static:static server.py
+```
+
+注意：exe 必须在目标系统上打包（Linux 打不出 Windows exe）；PyInstaller 打的 exe 容易被 Windows Defender / 360 误报，分发前建议在 virustotal.com 查一次。
 
 ## 状态
 
 - **P1 已完成**：Linux + Windows 运行时、搜索、安装落盘、更新、主题接口全部验证通过。
-- **待 P2**：PyInstaller 打包单文件 `obp.exe` + pywebview 独立窗口。
+- **P2 进行中**：GitHub Actions 自动打包 `opti.exe`（本文件已在仓库）；pywebview 独立窗口待做。
 - 详见 `devlog.md`。

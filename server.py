@@ -23,7 +23,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse, parse_qs, quote
 
-HERE = Path(__file__).resolve().parent
+# PyInstaller 打包后（exe 运行）资源在 sys._MEIPASS 里；源码运行时在项目目录。
+if getattr(sys, "frozen", False):
+    HERE = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    APP_DIR = Path(sys.executable).resolve().parent
+else:
+    HERE = Path(__file__).resolve().parent
+    APP_DIR = HERE
 sys.path.insert(0, str(HERE / "vendor"))
 
 import obsidian_plugins as core  # noqa: E402

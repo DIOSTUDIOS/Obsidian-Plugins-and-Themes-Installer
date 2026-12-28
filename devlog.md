@@ -1,5 +1,35 @@
 # obsplugins-gui devlog
 
+## v20261228.009 —— 上 GitHub 仓库 `DIOSTUDIOS/opti` + Actions 自动打包 Windows exe
+
+**日期**：2026-12-28
+
+### 完成项
+- `server.py`：`HERE` 改成兼容 PyInstaller 冻结环境——打包后走 `sys._MEIPASS`（静态资源在其中），源码运行仍走脚本目录；另存 `APP_DIR`（exe 自身所在目录）。
+- 新增 `.github/workflows/build-windows.yml`：推 `v*` tag 或手动 Run → `windows-latest` 上 `pyinstaller --name opti --onedir --paths vendor --add-data=static:static server.py` → 冒烟测试（启 exe、打 `/api/state`、`/api/plugins`、`/api/themes`，数量低于阈值直接 fail）→ `Compress-Archive` 成 `opti-windows.zip` → 上传 artifact 并挂到 Release。
+- README 增加「打包成 Windows exe」章节；`.gitignore` 补 `build/`、`dist/`、`*.spec`。
+
+### 验证记录
+- Linux 端先用 PyInstaller 6.22.3 打了一遍（只验证打包参数与冻结路径逻辑；Windows exe 必须在 Windows 上打）：`dist/opti/` 含 `opti`、`_internal/`、`static/`；直接跑 `dist/opti/opti` → `/api/state` 正常（counts 12303 / 1214）、`/` 返回 index.html 35,399 字节、`/api/plugins?limit=2` 正常 → `sys._MEIPASS` 与 `--add-data` 的静态资源定位是对的。
+- 同一套断言会在 Actions 的真 Windows runner 上重跑一遍。
+
+### 踩坑
+- ⚠️ PyInstaller 6 的 `--add-data` 分隔符：Linux 只能用 `:`（`--add-data=static:static`），`;` 仅 Windows 有效；写成 `--add-data "static;static"` 在 Linux 直接报 `Wrong syntax, should be --add-data=SOURCE:DEST`。workflow 里统一用 `:`，Windows 也认。
+- ⚠️ 未经代码签名的 PyInstaller exe 常被 Windows Defender / 360 误报，分发前建议过 virustotal。
+- ⚠️ 私有仓库匿名 API 查不到（`api.github.com/repos/DIOSTUDIOS/opti` 返回 Not Found 属正常）。推送用仓库专用 deploy key，不碰 dioserver 的全局 `insteadOf`（SSH 地址不被改写）。
+
+## v20261228.008 —— 「刷新清单」改成弹窗
+
+**日期**：2026-12-28
+
+### 完成项
+- `doRefresh()` 不再走右下角任务框：点开即弹窗（标题「刷新清单」+ 说明 + `pre.reflog` 日志区 + 「关闭」按钮），直接 `POST /api/refresh` 拿 job id，自己轮询 `/api/job/<id>?since=N` 把后端日志实时塞进弹窗，结束弹 toast。
+- `pollJob()` 遇到 `refOpen && kind==='refresh'` 直接跳过，右下角任务框不再闪现；`closeModal()` 顺带 `refOpen=false`。
+
+### 验证记录
+- 两段 `<script>` `node --check` 均 exit 0；`grep startJob('/api/refresh')` 无残留。
+- 远端 `findstr` 确认笔记本 `index.html` 已含 `reflog`（:123）、`<pre class="reflog">`（:580）、`async function doRefresh()`（:585）。
+
 ## v20261228.007 —— 冷启动索引重建诊断 + 优化，修复「每次重开列表加载很慢」
 
 **日期**：2026-12-28
