@@ -271,6 +271,13 @@ def start_job(kind: str, fn) -> str:
             JOBS[job_id]["status"] = "failed"
             JOBS[job_id]["log"].append(f"❌ {type(exc).__name__}: {exc}")
         JOBS[job_id]["done_at"] = time.time()
+        if JOBS[job_id]["status"] == "done" and kind.startswith(("install", "update", "theme")):
+            try:
+                mark_installed(JOBS[job_id]["log"])
+            except Exception as exc:  # noqa: BLE001
+                JOBS[job_id]["log"].append(f"⚠️ 台账写入失败：{exc}")
+        # 任何任务结束都丢掉索引缓存：文件已被改写，指纹未必看得出来
+        _INDEX_CACHE["stamp"] = None
 
     threading.Thread(target=runner, daemon=True).start()
     return job_id
@@ -316,6 +323,68 @@ def save_latest(d: dict) -> None:
     latest_cache_path().write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
 
+# --------------------------------------------------------------------------- #
+# 已装发布版台账（gui_installed.json）
+#   有些作者发新版时忘了改 manifest.json 的版本号——obsidian-dataview 就是活例：
+#   release 0.5.70 的 main.js 是新的（2,377,634B），但 manifest 里仍写 0.5.68。
+#   只比 manifest 版本会永远显示"可更新"，点一次就重下一遍同样的文件。
+#   所以记下"我们实际装进去的那个发布版"：台账里的 tag 与远端一致就不再提示更新。
+#   manifest 版本一变（例如你用 Obsidian 自己重装了别的版本），台账自动失效。
+# --------------------------------------------------------------------------- #
+def installed_ledger_path() -> Path:
+    return core.CACHE_DIR / "gui_installed.json"
+
+
+def load_installed() -> dict:
+    try:
+        return json.loads(installed_ledger_path().read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def save_installed(d: dict) -> None:
+    core.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    installed_ledger_path().write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+
+def manifest_version(pid: str) -> str:
+    ok, vault = vault_ok()
+    if not ok:
+        return ""
+    m = core.local_manifest(Path(vault) / ".obsidian" / "plugins", pid)
+    return str((m or {}).get("version", ""))
+
+
+# 核心成功行：✅ Dataview  v0.5.68 → v0.5.70   [dataview]（来源 gh-proxy）
+OK_LINE_RE = re.compile(r"^✅\s+(?P<name>.+?)\s+v(?P<old>\S+)\s*→\s*v(?P<ver>\S+)\s+\[(?P<pid>[^\]]+)\]")
+
+
+def mark_installed(lines: list[str]) -> int:
+    """从任务日志挑出真正装成功的插件，记下它装的发布版 + 当时的 manifest 版本。"""
+    rec = load_installed()
+    n = 0
+    for line in lines or []:
+        m = OK_LINE_RE.match(line.strip())
+        if not m:
+            continue
+        pid = m.group("pid")
+        rec[pid] = {"tag": m.group("ver"), "iv": manifest_version(pid), "at": time.time()}
+        n += 1
+    if n:
+        save_installed(rec)
+    return n
+
+
+def held_tag(pid: str, iv: str | None) -> str | None:
+    """这个插件我们已经装过的发布版；manifest 版本对不上就作废。"""
+    rec = load_installed().get(pid)
+    if not rec:
+        return None
+    if (rec.get("iv") or "") != (iv or ""):
+        return None
+    return rec.get("tag")
+
+
 def index_stamp() -> tuple:
     c = cfg()
     ok, vault = vault_ok()
@@ -323,11 +392,29 @@ def index_stamp() -> tuple:
     for name in ("community-plugins", "community-plugin-stats", "community-css-themes"):
         f = core.CACHE_DIR / f"{name}.json"
         files[name] = (f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else (0, 0)
-    vault_m = 0
+    for name in ("gui_latest", "gui_installed"):
+        f = core.CACHE_DIR / f"{name}.json"
+        files[name] = (f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else (0, 0)
+    vault_m: list = []
     if ok:
         pdir = Path(vault) / ".obsidian" / "plugins"
         if pdir.is_dir():
-            vault_m = pdir.stat().st_mtime_ns
+            vault_m.append(pdir.stat().st_mtime_ns)
+            # 更新只改写插件目录里的文件，不动父目录的 mtime，所以逐个已装插件的
+            # manifest 也要进指纹，否则更新完界面还显示旧版本（v013 的 bug）
+            for d in pdir.iterdir():
+                if not d.is_dir() or d.name.startswith("."):
+                    continue
+                try:
+                    st = (d / "manifest.json").stat()
+                    vault_m.append((d.name, st.st_mtime_ns, st.st_size))
+                except OSError:
+                    vault_m.append((d.name, 0, 0))
+        try:
+            st = (Path(vault) / ".obsidian" / "community-plugins.json").stat()
+            vault_m.append(("启用列表", st.st_mtime_ns, st.st_size))
+        except OSError:
+            vault_m.append(("启用列表", 0, 0))
     return (files, vault_m, c.get("vault"))
 
 
@@ -386,6 +473,7 @@ def build_index(force: bool = False) -> dict:
         old = local.get(pid)
         iv = str(old.get("version", "")) if old else None
         lv = latest.get(pid)
+        tag = held_tag(pid, iv) if old else None
         entry = {
             "id": pid,
             "name": e.get("name", pid),
@@ -400,7 +488,11 @@ def build_index(force: bool = False) -> dict:
         if lv:
             entry["remote_version"] = lv
         if iv and lv and core.newer(lv, iv):
-            entry["latest"] = lv
+            if tag == lv:
+                # 我们已经装了这个发布版，只是作者的 manifest 没改版本号
+                entry["tag_ok"] = lv
+            else:
+                entry["latest"] = lv
         out.append(entry)
 
     t_out = []
@@ -717,6 +809,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": msg})
             ids = b.get("ids") or []
             all_ = bool(b.get("all"))
+            if all_ and not ids:
+                ids = [r["id"] for r in build_index()["plugins"] if r.get("latest")]
+                if not ids:
+                    return self.send_json({"nothing": True})
             jid = start_job("update:all" if all_ else f"update:{','.join(ids)[:80]}",
                             lambda: core.cmd_update(cfg(), install_args(
                                 refresh=False, all=all_, plugin_ids=ids)) == 0)

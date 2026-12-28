@@ -274,7 +274,6 @@ async function renderPluginList(reset){
     let th; qEl.addEventListener('input',()=>{clearTimeout(th);th=setTimeout(()=>{query=qEl.value.trim();offset=0;items=[];refreshCards();},250);});
     $('#sortSel').addEventListener('change',e=>{sort=e.target.value;offset=0;items=[];refreshCards();});
     $('#filterBtn').addEventListener('click',e=>{e.stopPropagation();$('#filterPanel').classList.toggle('open');});
-    document.addEventListener('click',()=>{const fp=$('#filterPanel');if(fp)fp.classList.remove('open');},{once:true});
     $('#filterPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{filter=d.dataset.f;offset=0;items=[];refreshCards();}));
   }
   await refreshCards();
@@ -506,7 +505,7 @@ function openSettings(){
     <div class="settings">
       <div class="field"><label>vault 路径</label>
         <input id="sVault" value="${esc(cfg.vault||'')}" placeholder="例：X:\\ 或 \\\\192.168.3.102\\diobsidian 或 C:\\Users\\你\\Documents\\我的库">
-        <div class="hint">你电脑上 Obsidian 库的根目录（含 .obsidian 的那个文件夹）。给别人用时改成他自己的库路径。</div></div>
+        <div class="hint">你电脑上 Obsidian 库的根目录（含 .obsidian 的那个文件夹）。</div></div>
       <div style="display:flex;gap:8px">
         <button class="btn accent" onclick="saveSettings()">保存</button>
         <button class="btn" onclick="closeModal()">关闭</button>
@@ -536,12 +535,13 @@ let jobLabel=null, pendingLog=[];
 async function startJob(path,body,label){
   try{
     const j=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    if(j.nothing){ toast('已经是最新，没有需要更新的插件',3200); return false; }
     jobShown=j.job; jobLabel=label||j.job; pendingLog=[]; pollJob(true); return true;
   }catch(e){toast(e.message); return false;}
 }
 async function afterJob(){
   await reloadState(); renderView();
-  if(updOpen){ updBusy=false; await loadUpdRows(); renderUpdateModal(); }
+  if(updOpen){ updBusy=false; updGoing=false; await loadUpdRows(); renderUpdateModal(); }
   else if(modalKind==='plugin'){ openDetail(modalArg); }          // 弹窗按钮跟着变成「已安装」
   else if(modalKind==='theme'){ openThemeDetail(modalArg); }
 }
@@ -621,7 +621,7 @@ function doInstall(id,btn){
 function doUpdateAll(){startJob('/api/update',{all:true},'更新插件');}
 
 /* ---------- 弹窗：检查更新 ---------- */
-let updOpen=false, updBusy=false, updRows=[];
+let updOpen=false, updBusy=false, updRows=[], updGoing=false;
 async function loadUpdRows(){
   try{
     const j=await api('/api/plugins?filter=installed&sort=name&limit=500');
@@ -631,17 +631,18 @@ async function loadUpdRows(){
 }
 function renderUpdateModal(){
   if(!updOpen)return;
-  const n=updRows.length, nUp=updRows.filter(r=>r.latest).length;
+  const n=updRows.length, nUp=updRows.filter(r=>r.latest).length, nTag=updRows.filter(r=>r.tag_ok).length;
   const rows=updRows.map(r=>`<tr${r.latest?' class="up"':''}>`+
-      `<td>${esc(r.name)}</td>`+
+      `<td>${esc(r.name)}${r.tag_ok?' <span class="tagok" title="作者发新版时没改 manifest 版本号，实际文件已经是最新">*</span>':''}</td>`+
       `<td class="cur">v${esc(r.installed)}</td>`+
       `<td class="${r.latest?'newv':'same'}">${r.latest?('v'+esc(r.latest)):(r.remote_version?'已是最新':'未检查')}</td></tr>`).join('');
   openModal(`<h3>检查更新</h3>
     <div class="sub">已安装 ${n} 个${nUp?('，可升级 '+nUp+' 个'):''}${updBusy?' · 正在核对最新版本…':''}</div>
     <table class="uptbl"><thead><tr><th>插件</th><th>当前版本</th><th>可升级版本</th></tr></thead>
     <tbody>${rows||'<tr><td colspan="3">这个仓库里还没有安装插件</td></tr>'}</tbody></table>
+    ${nTag?'<div class="sub">* 作者发新版时没改 manifest 里的版本号：当前版本看着旧，实际文件已是最新发布版。</div>':''}
     <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn accent" ${nUp?'':'disabled'} onclick="updateFromModal()">更新全部</button>
+      <button class="btn accent" ${(nUp&&!updGoing)?'':'disabled'} onclick="updateFromModal()">${updGoing?'更新中…':'更新全部'}</button>
       <button class="btn" onclick="closeUpd()">关闭</button>
     </div>`);
 }
@@ -651,12 +652,26 @@ async function doCheckUpdates(){
   updBusy=await startJob('/api/check-updates',null,'检查更新');
   renderUpdateModal();
 }
-function updateFromModal(){ startJob('/api/update',{all:true},'更新插件'); }
-function closeUpd(){ updOpen=false; updBusy=false; closeModal(); }
+async function updateFromModal(){
+  if(updGoing)return;
+  updGoing=true; renderUpdateModal();
+  const n=updRows.filter(r=>r.latest).length;
+  const started=await startJob('/api/update',{all:true},'更新插件');
+  if(!started){ updGoing=false; renderUpdateModal(); }
+  else toast(`开始更新 ${n} 个插件…`,3000);
+}
+function closeUpd(){ updOpen=false; updBusy=false; updGoing=false; closeModal(); }
 
 $('#btnRefreshList').onclick=doRefresh;
 $('#btnCheckUpdates').onclick=doCheckUpdates;
 $('#btnSettings').onclick=openSettings;
+document.addEventListener('click',e=>{
+  const fp=document.getElementById('filterPanel');
+  if(fp && !(e.target.closest && e.target.closest('.filter-menu'))) fp.classList.remove('open');
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ const fp=document.getElementById('filterPanel'); if(fp)fp.classList.remove('open'); }
+});
 async function reloadState(){state=await api('/api/state');renderVault();}
 
 boot();
