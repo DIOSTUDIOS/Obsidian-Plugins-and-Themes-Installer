@@ -1,5 +1,29 @@
 # obsplugins-gui devlog
 
+## v20261228.013 —— 界面六项调整：标题、顶栏、列表滚动、安装入口、通知位置
+
+**日期**：2026-12-28
+
+### 完成项
+- **名称**：`<title>` 与 `WINDOW_TITLE` 改为 `Obsidian Plugins & Themes Installer`（Theme → Themes）。
+- **顶栏**：删掉页面里的文字标题（连 `.logo` CSS 一起），顶栏只剩 当前仓库 / tab / 三个按钮。程序名只在窗口标题和浏览器标签上。
+- **列表滚动**：搜索/排序/筛选从滚动区里挪出来——`main` 改成纵向 flex，工具条 `#toolbarHost` 固定不滚动，`section.content` 自己滚动（`overflow-y:auto` + `min-height:0`）。原来 `position:sticky` 让卡片从搜索框底下穿过，看着像被遮盖。
+  - JS 骨架重建相应拆成两处：`#toolbarHost`（工具条）+ `#content`（计数行 + 卡片），判断条件从 `#cards` 缺失改成 `#q` / `#tq` 缺失。
+- **安装入口**：插件卡片、主题卡片上的安装/更新/已安装按钮全部去掉，只保留状态徽章（`已安装 v…` / `可更新 v…` / `已下架`）。安装只能在详情弹窗里做。
+- **通知**：`.toast` 从右下角改到顶部（`top:14px` 居中）。任务运行期间**完全静默**——不再弹右下角任务框、不刷日志；完成时在顶部弹 `✅ 安装 XXX 完成`，失败才弹任务框并摊开日志。`startJob(path, body, label)` 带人类可读标签（`安装 Excalidraw`、`安装主题 Amethyst`、`检查更新`、`更新插件`），通知不再显示内部 kind 串。
+- **弹窗按钮状态**：`doInstall(id, this)` / `installTheme(i, this)` 点后立刻 disabled + `安装中…`，防重复点击；任务结束 `afterJob()` 按 `modalKind`/`modalArg` 重新拉一次详情，弹窗按钮自己变成 `已安装`（meta 里出现 `已安装 v2.30.2`）。
+- **favicon**：页面加 `<link rel="icon" href="/favicon.ico">`，`server.py` 新增 `/favicon.ico` 路由（读 `assets/app.ico`）。打包相应加 `--add-data=assets:assets`，否则 exe 里取不到。
+
+### 验证记录（实机浏览器，非推断）
+- 布局：`#toolbarHost` 占 51–106px，`section.content` 从 106px 起、`overflowY=auto`；`scrollTop=1200` 后卡片 layout top 到 -1056 但全部被 overflow 裁在 content 盒内，搜索框位置不变（top 61）。截图确认顶栏无标题文字、卡片无安装按钮、无右下角任务框。
+- 弹窗安装：点安装 → 按钮 `安装中…|disabled=true`；运行中 `jobbox` 未出现；约 20s 后顶部通知 `✅ 安装 Excalidraw 完成`（toast top=14），弹窗自动刷新为 `已安装|disabled=true` + meta `已安装 v2.30.2`；列表出现徽章 `已安装 v2.30.2`。
+- 失败路径：装不存在的 id → 顶部 `❌ 安装 __bogus_id__ 失败`（top=14）+ 任务框展开，日志首行 `❌ 官方清单里没有 __bogus_id__（拼错？用 search 找）`。
+- 主题页：工具条只剩搜索框、卡片 0 个按钮；`node --check` 两段 script 全 exit=0。
+
+### 踩坑
+- ⚠️ `patch` 的锚点如果只给多行表达式的**首行**，替换会把续行吃掉并按匹配处的缩进重排——`/favicon.ico` 第一次插进 `do_POST`、缩进全成 39 空格，`ast.parse` 才发现。插入整段路由时锚点要包含完整首尾行。
+- 卡片 layout rect 会被 overflow 裁剪后仍然报出负数 top，判"有没有被工具条盖住"要看滚动容器的盒位置，不能看子元素 rect。
+
 ## v20261228.012 —— 端口占用与单实例 + exe 图标
 
 **日期**：2026-12-28

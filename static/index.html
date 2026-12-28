@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Obsidian Plugins &amp; Theme Installer</title>
+<title>Obsidian Plugins &amp; Themes Installer</title>
+<link rel="icon" href="/favicon.ico">
 <style>
 :root{
   /* Obsidian light 变量（官方值） */
@@ -37,7 +38,6 @@ header{
   padding:10px 20px;border-bottom:1px solid var(--background-modifier-border);
   background:var(--background-primary);position:sticky;top:0;z-index:6;
 }
-header .logo{font-weight:600;color:var(--text-title);white-space:nowrap}
 .tabs{display:flex;gap:4px}
 .tab{
   padding:7px 12px;border-radius:var(--radius);cursor:pointer;
@@ -60,14 +60,14 @@ header .spacer{flex:1}
 .btn.accent{background:var(--interactive-accent);border-color:var(--interactive-accent);color:var(--hsl-accent-contrast)}
 .btn.accent:hover{background:var(--interactive-accent-hover)}
 .btn:disabled{opacity:.45;cursor:default}
-/* ---------- 主区（无侧栏） ---------- */
-main{flex:1;display:flex;min-height:0}
-section.content{flex:1;overflow-y:auto;padding:14px 22px 70px}
+/* ---------- 主区：工具条不参与滚动，列表在它下面自己的滚动区 ---------- */
+main{flex:1;display:flex;flex-direction:column;min-height:0}
+section.content{flex:1;overflow-y:auto;min-height:0;padding:12px 22px 70px}
 /* ---------- 工具条：只留搜索 + 排序 + 筛选 ---------- */
 .toolbar{
-  display:flex;gap:14px;align-items:center;position:sticky;top:0;z-index:4;
-  background:var(--background-primary);padding:8px 0 10px;
-  border-bottom:1px solid var(--background-modifier-border);margin-bottom:12px;
+  display:flex;gap:14px;align-items:center;flex:0 0 auto;
+  background:var(--background-primary);padding:10px 22px;
+  border-bottom:1px solid var(--background-modifier-border);
 }
 .search-wrap{flex:1;position:relative;max-width:520px}
 .search-wrap::before{content:'';position:absolute;left:11px;top:50%;transform:translateY(-50%);width:14px;height:14px;background:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"><circle cx="6.2" cy="6.2" r="4.6" fill="none" stroke="%23878787" stroke-width="1.6"/><path d="M9.8 9.8L13 13" stroke="%23878787" stroke-width="1.6"/></svg>');pointer-events:none}
@@ -97,12 +97,13 @@ select.btn{appearance:none;border:none;background:transparent;color:var(--text-n
   background:var(--background-primary);cursor:pointer;
 }
 .plugin-card:hover{border-color:#b9b9b9;box-shadow:0 1px 4px rgba(0,0,0,.08)}
-.p-name{font-weight:600;font-size:16px;color:var(--text-title);padding-right:76px;line-height:1.3}
+.p-name{font-weight:600;font-size:16px;color:var(--text-title);line-height:1.3}
 .p-author{font-size:12.5px;color:var(--text-muted)}
 .p-meta{font-size:12px;color:var(--text-muted);display:flex;gap:14px;margin:2px 0 8px}
 .p-desc{font-size:13px;color:var(--text-normal);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5;margin-top:auto}
-.p-actions{position:absolute;top:12px;right:12px}
-.p-actions .btn{padding:5px 12px;font-size:12.5px;border-radius:6px}
+.p-status{display:inline-block;font-size:12px;padding:2px 8px;border-radius:5px;background:var(--background-secondary);color:var(--text-muted)}
+.p-status.up{background:var(--interactive-accent);color:#fff}
+.p-status.out{color:var(--danger);background:#fbe9ea}
 .btn.installed{background:transparent;border-color:var(--background-modifier-border);color:var(--text-muted)}
 .btn.update{background:var(--interactive-accent);color:#fff;border-color:var(--interactive-accent)}
 .loadmore{display:block;margin:16px auto}
@@ -178,7 +179,7 @@ a:hover{text-decoration:underline}
 /* ---------- 提示 ---------- */
 .empty{color:var(--text-muted);text-align:center;padding:50px 0;font-size:14px}
 .toast{
-  position:fixed;bottom:22px;left:50%;transform:translateX(-50%);
+  position:fixed;top:14px;left:50%;transform:translateX(-50%);
   background:var(--background-secondary-alt);border:1px solid var(--background-modifier-border);
   padding:10px 18px;border-radius:8px;font-size:13px;display:none;z-index:30;max-width:70vw;
   box-shadow:0 6px 24px rgba(0,0,0,.25);
@@ -188,7 +189,6 @@ a:hover{text-decoration:underline}
 </head>
 <body>
 <header>
-  <span class="logo">Obsidian Plugins &amp; Theme Installer</span>
   <span class="vault" id="vaultChip">…</span>
   <div class="tabs">
     <div class="tab active" data-view="plugins">插件</div>
@@ -200,6 +200,7 @@ a:hover{text-decoration:underline}
   <button class="btn" id="btnSettings">设置</button>
 </header>
 <main>
+  <div class="toolbar" id="toolbarHost"></div>
   <section class="content" id="content"></section>
 </main>
 
@@ -252,10 +253,8 @@ function renderView(){
 let searchSeq=0;
 async function renderPluginList(reset){
   if(reset!==false){offset=0;items=[];}
-  const c=$('#content');
-  if(!document.getElementById('cards')){ // 骨架只在缺失时重建，输入框不会被销毁
-    c.innerHTML=`
-    <div class="toolbar">
+  if(!document.getElementById('q')){ // 骨架只在缺失时重建，输入框不会被销毁
+    $('#toolbarHost').innerHTML=`
       <div class="search-wrap"><input id="q" placeholder="搜索..." value="${esc(query)}"></div>
       <select class="btn" id="sortSel">
         <option value="downloads" ${sort==='downloads'?'selected':''}>按下载量</option>
@@ -269,10 +268,8 @@ async function renderPluginList(reset){
           <div data-f="updatable" class="${filter==='updatable'?'sel':''}">有更新</div>
           <div data-f="uninstalled" class="${filter==='uninstalled'?'sel':''}">未安装</div>
         </div>
-      </div>
-    </div>
-    <div class="count-line" id="countLine">…</div>
-    <div id="cards"></div>`;
+      </div>`;
+    $('#content').innerHTML=`<div class="count-line" id="countLine">…</div><div id="cards"></div>`;
     const qEl=$('#q');
     let th; qEl.addEventListener('input',()=>{clearTimeout(th);th=setTimeout(()=>{query=qEl.value.trim();offset=0;items=[];refreshCards();},250);});
     $('#sortSel').addEventListener('change',e=>{sort=e.target.value;offset=0;items=[];refreshCards();});
@@ -301,16 +298,14 @@ async function refreshCards(){
 function renderCards(){
   const wrap=$('#cards'); if(!wrap)return;
   wrap.innerHTML=items.map(r=>{
-    let btn;
-    if(r.removed) btn=`<button class="btn installed" disabled>已下架</button>`;
-    else if(r.latest) btn=`<button class="btn update" onclick="event.stopPropagation();doInstall('${r.id}')">更新 v${esc(r.installed)}→v${esc(r.latest)}</button>`;
-    else if(r.installed) btn=`<button class="btn installed" disabled>已安装 v${esc(r.installed)}</button>`;
-    else btn=`<button class="btn accent" onclick="event.stopPropagation();doInstall('${r.id}')">安装</button>`;
+    let badge='';   // 卡片上不再放安装按钮，安装只进弹窗做
+    if(r.removed) badge='<span class="p-status out">已下架</span>';
+    else if(r.latest) badge=`<span class="p-status up">可更新 v${esc(r.latest)}</span>`;
+    else if(r.installed) badge=`<span class="p-status">已安装 v${esc(r.installed)}</span>`;
     return `<div class="plugin-card" onclick="openDetail('${r.id}')">
-      <div class="p-actions">${btn}</div>
       <div class="p-name">${esc(r.name)}</div>
       <div class="p-author">作者：${esc(r.author)}</div>
-      <div class="p-meta"><span>⬇ ${fmt(r.downloads)}</span>${r.latest?`<span style="color:var(--interactive-accent)">可更新 v${esc(r.latest)}</span>`:''}${r.removed?`<span style="color:var(--danger)">已下架</span>`:''}</div>
+      <div class="p-meta"><span>⬇ ${fmt(r.downloads)}</span>${badge}</div>
       <div class="p-desc">${esc(r.desc)}</div>
     </div>`;
   }).join('') + (items.length<total?`<button class="btn loadmore" onclick="offset+=60;renderPluginList(false)">加载更多（还有 ${total-items.length} 个）</button>`:'');
@@ -319,13 +314,10 @@ function renderCards(){
 /* ---------- 主题列表 ---------- */
 let _themeCache=[], themeSeq=0;
 async function renderThemes(){
-  const c=$('#content');
-  c.innerHTML=`
-    <div class="toolbar">
-      <div class="search-wrap"><input id="tq" placeholder="搜索主题..." value="${esc(tquery)}"></div>
-    </div>
-    <div class="count-line" id="countLine">…</div>
-    <div id="tcards"></div>`;
+  if(!document.getElementById('tq')){
+    $('#toolbarHost').innerHTML=`<div class="search-wrap"><input id="tq" placeholder="搜索主题..." value="${esc(tquery)}"></div>`;
+    $('#content').innerHTML=`<div class="count-line" id="countLine">…</div><div id="tcards"></div>`;
+  }
   const draw=async()=>{
     const myId=++themeSeq;
     try{
@@ -336,10 +328,9 @@ async function renderThemes(){
       const cl=$('#countLine'); if(cl)cl.textContent=`当前显示了 ${Number(j.total).toLocaleString('en-US')} 个主题.`;
       tc.innerHTML=j.items.map((t,i)=>`
         <div class="plugin-card" onclick="openThemeDetail(${i})">
-          <div class="p-actions">${t.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="event.stopPropagation();installTheme(${i})">安装</button>`}</div>
           <div class="p-name">${esc(t.name)}</div>
           <div class="p-author">作者：${esc(t.author)}</div>
-          <div class="p-meta"><span>${esc(t.repo||'')}</span></div>
+          <div class="p-meta"><span>${esc(t.repo||'')}</span>${t.installed?'<span class="p-status">已安装</span>':''}</div>
         </div>`).join('')||'<div class="empty">无匹配</div>';
     }catch(e){ if(myId!==themeSeq)return; toast(e.message); }
   };
@@ -347,20 +338,25 @@ async function renderThemes(){
   const tq=$('#tq');
   if(tq){let th;tq.addEventListener('input',e=>{clearTimeout(th);th=setTimeout(()=>{tquery=e.target.value.trim();draw();},250);});}
 }
-function installTheme(i){const t=_themeCache[i];if(!t)return;startJob('/api/theme/install',{name:t.name});}
+function installTheme(i,btn){
+  const t=_themeCache[i]; if(!t)return;
+  if(btn){btn.disabled=true;btn.textContent='安装中…';}
+  startJob('/api/theme/install',{name:t.name},'安装主题 '+t.name);
+}
 
 /* ---------- 弹窗：README ---------- */
 let detailSeq=0;
+let modalKind=null, modalArg=null, modalName=null;   // 当前开的是哪种弹窗，任务结束后据此刷新
 function openModal(html){const m=$('#modal');if(!m)return;m.innerHTML=html;$('#modalMask').classList.add('open');}
-function closeModal(){ updOpen=false; refOpen=false; const m=$('#modalMask');if(m)m.classList.remove('open'); }
+function closeModal(){ updOpen=false; refOpen=false; modalKind=null; const m=$('#modalMask');if(m)m.classList.remove('open'); }
 $('#modalMask').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 
 function actionBtn(r){
   if(r.removed)return '<button class="btn installed" disabled>已下架</button>';
-  if(r.latest)return `<button class="btn update" onclick="doInstall('${esc(r.id)}')">更新 v${esc(r.installed)}→v${esc(r.latest)}</button>`;
+  if(r.latest)return `<button class="btn update" onclick="doInstall('${esc(r.id)}',this)">更新 v${esc(r.installed)}→v${esc(r.latest)}</button>`;
   if(r.installed)return '<button class="btn installed" disabled>已安装</button>';
-  return `<button class="btn accent" onclick="doInstall('${esc(r.id)}')">安装</button>`;
+  return `<button class="btn accent" onclick="doInstall('${esc(r.id)}',this)">安装</button>`;
 }
 function headHtml(r,act){
   return `<div class="dhead">
@@ -382,6 +378,7 @@ async function openDetail(id){
   try{
     const r=await api('/api/plugins/'+id);
     if(myId!==detailSeq)return;
+    modalKind='plugin'; modalArg=id; modalName=r.name;
     openModal(headHtml(r,actionBtn(r))+`<div class="md" id="mdBody"><div class="loading">正在从 GitHub 取 README…</div></div><div class="mdsrc" id="mdSrc"></div>`);
     if(!r.repo){const mb=$('#mdBody');if(mb)mb.innerHTML='<div class="fail">清单里没有这个插件的仓库地址。</div>';return;}
     loadReadme(r.repo,myId,'/api/readme?id='+encodeURIComponent(id));
@@ -389,9 +386,10 @@ async function openDetail(id){
 }
 function openThemeDetail(i){
   const t=_themeCache[i]; if(!t)return;
+  modalKind='theme'; modalArg=i; modalName=t.name;
   const myId=++detailSeq;
   const r={name:t.name,author:t.author,desc:t.desc||'',repo:t.repo,id:t.name,installed:!!t.installed,downloads:0};
-  openModal(headHtml(r,t.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="installTheme(${i})">安装</button>`)+
+  openModal(headHtml(r,t.installed?'<button class="btn installed" disabled>已安装</button>':`<button class="btn accent" onclick="installTheme(${i},this)">安装</button>`)+
     `<div class="md" id="mdBody"><div class="loading">正在从 GitHub 取 README…</div></div><div class="mdsrc" id="mdSrc"></div>`);
   if(!t.repo){const mb=$('#mdBody');if(mb)mb.innerHTML='<div class="fail">主题清单里没有仓库地址。</div>';return;}
   loadReadme(t.repo,myId,'/api/readme?repo='+encodeURIComponent(t.repo));
@@ -502,6 +500,7 @@ function md2html(src){
 
 /* ---------- 设置弹窗 ---------- */
 function openSettings(){
+  modalKind='settings';
   const cfg=(state&&state.config)||{};
   openModal(`<h3>设置</h3>
     <div class="settings">
@@ -533,15 +532,18 @@ function showJob(j){
 }
 function hideJob(){jobShown=null;const b=$('#jobbox');if(b)b.classList.remove('show');}
 function appendLog(lines){const el=$('#jobLog');if(!el)return;el.textContent+=lines.join('\n')+(lines.length?'\n':'');el.scrollTop=el.scrollHeight;}
-async function startJob(path,body){
+let jobLabel=null, pendingLog=[];
+async function startJob(path,body,label){
   try{
     const j=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
-    jobShown=j.job; showJob({id:j.job,kind:j.job,status:'running'}); pollJob(true); return true;
+    jobShown=j.job; jobLabel=label||j.job; pendingLog=[]; pollJob(true); return true;
   }catch(e){toast(e.message); return false;}
 }
 async function afterJob(){
   await reloadState(); renderView();
   if(updOpen){ updBusy=false; await loadUpdRows(); renderUpdateModal(); }
+  else if(modalKind==='plugin'){ openDetail(modalArg); }          // 弹窗按钮跟着变成「已安装」
+  else if(modalKind==='theme'){ openThemeDetail(modalArg); }
 }
 async function pollJob(force){
   clearTimeout(pollTimer);
@@ -553,18 +555,25 @@ async function pollJob(force){
         // 刷新清单由 doRefresh 自行轮询到弹窗，右下角任务框不介入
         pollTimer=setTimeout(()=>pollJob(true),800); return;
       }
-      showJob(j);
+      // 运行期间静默：日志先攒着，不弹任务框，只有失败才摊开给人看
       if(j._since===undefined)j._since=0;
       const lg=await api(`/api/job/${j.id}?since=${j._since}`);
-      if(lg.lines.length){appendLog(lg.lines);j._since=lg.next;}
+      if(lg.lines.length){pendingLog.push(...lg.lines);j._since=lg.next;}
       if(lg.status!=='running'){
-        toast(lg.status==='done'?`✅ ${j.kind} 完成`:`❌ ${j.kind} 失败（详见任务日志）`);
-        jobShown=null;
+        const name=jobLabel||j.kind;
+        if(lg.status==='done'){
+          toast(`✅ ${name} 完成`,4200);
+        }else{
+          toast(`❌ ${name} 失败`,6000);
+          showJob({id:j.id,kind:j.kind,status:'failed'});
+          appendLog(pendingLog);
+        }
+        pendingLog=[]; jobLabel=null; jobShown=null;
         await afterJob();
       }else pollTimer=setTimeout(()=>pollJob(true),800);
       const r2=s.running[0]; if(r2)r2._since=j._since;
     }else if(jobShown){
-      jobShown=null; await afterJob();
+      jobShown=null; jobLabel=null; pendingLog=[]; await afterJob();
     }else{
       pollTimer=setTimeout(()=>pollJob(),4000);
     }
@@ -583,7 +592,7 @@ function renderRefreshModal() {
     </div>`);
 }
 async function doRefresh() {
-  refOpen = true; refLogs = [];
+  modalKind='refresh'; refOpen = true; refLogs = [];
   renderRefreshModal();
   try {
     const j = await api('/api/refresh', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
@@ -605,8 +614,11 @@ async function doRefresh() {
 }
 function closeRef() { refOpen = false; closeModal(); }
 
-function doInstall(id){startJob('/api/install',{id});}
-function doUpdateAll(){startJob('/api/update',{all:true});}
+function doInstall(id,btn){
+  if(btn){btn.disabled=true;btn.textContent='安装中…';}
+  startJob('/api/install',{id},'安装 '+(modalName||id));
+}
+function doUpdateAll(){startJob('/api/update',{all:true},'更新插件');}
 
 /* ---------- 弹窗：检查更新 ---------- */
 let updOpen=false, updBusy=false, updRows=[];
@@ -634,12 +646,12 @@ function renderUpdateModal(){
     </div>`);
 }
 async function doCheckUpdates(){
-  updOpen=true; updBusy=true; renderUpdateModal();
+  modalKind='updates'; updOpen=true; updBusy=true; renderUpdateModal();
   await loadUpdRows(); renderUpdateModal();
-  updBusy=await startJob('/api/check-updates');
+  updBusy=await startJob('/api/check-updates',null,'检查更新');
   renderUpdateModal();
 }
-function updateFromModal(){ startJob('/api/update',{all:true}); }
+function updateFromModal(){ startJob('/api/update',{all:true},'更新插件'); }
 function closeUpd(){ updOpen=false; updBusy=false; closeModal(); }
 
 $('#btnRefreshList').onclick=doRefresh;

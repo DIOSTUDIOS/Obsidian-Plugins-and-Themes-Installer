@@ -21,7 +21,9 @@ scripts/obp-gui.sh
 
 ## 界面
 
-顶栏：`Obsidian Plugins & Theme Installer` · 当前仓库路径 · tab（插件 / 主题）· 刷新清单、检查更新、设置。
+顶栏：当前仓库路径 · tab（插件 / 主题）· 刷新清单、检查更新、设置（程序名只在窗口标题里：`Obsidian Plugins & Themes Installer`）。
+
+搜索 / 排序 / 筛选固定在列表上方、不参与滚动；卡片上没有安装按钮，安装只在点开的插件 / 主题详情弹窗里做，进度在后台静默跑，完成或失败时在窗口顶部弹通知（失败才展开任务日志）。
 工具条：搜索框 + 排序（下载量 / 名称 / 作者）+ 筛选。
 插件卡片：图标、名称、作者、下载量、简介、右侧按钮（安装 / 已安装 / 可更新）；点卡片看 README 详情。
 「检查更新」是弹窗：三列表格列出已安装插件（插件 / 当前版本 / 可升级版本），可升级的排前面并高亮；「更新全部」按钮就在这个弹窗里（没有可升级项时禁用）。
@@ -70,7 +72,7 @@ exe 没有控制台，出问题看日志：`%USERPROFILE%\.obsidianplugins\gui.l
 
 ```powershell
 pip install pyinstaller "pywebview[winforms]"
-pyinstaller --noconfirm --clean --name opti --onedir --noconsole --paths vendor --add-data=static:static `
+pyinstaller --noconfirm --clean --name opti --onedir --noconsole --paths vendor --add-data=static:static --add-data=assets:assets `
   --collect-all webview --collect-all pythonnet --collect-all clr_loader `
   --hidden-import=clr --hidden-import=proxy_tools --hidden-import=bottle server.py
 ```

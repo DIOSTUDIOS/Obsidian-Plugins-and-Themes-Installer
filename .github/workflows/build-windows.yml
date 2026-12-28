@@ -27,7 +27,7 @@ jobs:
       - name: Build exe
         run: >
           pyinstaller --noconfirm --clean --name opti --onedir --noconsole
-          --icon=assets/app.ico --paths vendor --add-data=static:static
+          --icon=assets/app.ico --paths vendor --add-data=static:static --add-data=assets:assets
           --collect-all webview --collect-all pythonnet --collect-all clr_loader
           --hidden-import=clr --hidden-import=proxy_tools --hidden-import=bottle
           server.py

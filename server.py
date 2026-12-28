@@ -678,6 +678,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({**{k: j[k] for k in ("id", "kind", "status")},
                                        "lines": lines, "next": since + len(lines)})
 
+        if p == "/favicon.ico":
+            f = HERE / "assets" / "app.ico"
+            if not f.is_file():
+                return self.send_json({"error": "not found"}, 404)
+            data = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/x-icon")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
         return self.send_json({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -805,7 +817,7 @@ def public_cfg() -> dict:
 # --------------------------------------------------------------------------- #
 
 HEADLESS = not AUTO_OPEN or "--no-window" in sys.argv
-WINDOW_TITLE = "Obsidian Plugins & Theme Installer"
+WINDOW_TITLE = "Obsidian Plugins & Themes Installer"
 
 
 def _hide_console():
