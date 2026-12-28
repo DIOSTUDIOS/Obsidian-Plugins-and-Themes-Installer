@@ -120,6 +120,7 @@ select.btn{appearance:none;border:none;background:transparent;color:var(--text-n
 .st.done{background:#e3f3e8;color:#2e7d32}
 .st.failed{background:#fbe9ea;color:#d64545}
 .joblog{max-height:210px;overflow-y:auto;padding:10px 14px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:var(--text-normal)}
+.reflog{max-height:260px;overflow-y:auto;padding:10px 14px;margin:10px 0;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:var(--text-normal);background:var(--background-secondary-alt);border:1px solid var(--background-modifier-border);border-radius:6px}
 /* ---------- 弹窗（README / 设置 / 检查更新） ---------- */
 .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:20;padding:26px 14px;overflow-y:auto}
 .modal-mask.open{display:flex}
@@ -351,7 +352,7 @@ function installTheme(i){const t=_themeCache[i];if(!t)return;startJob('/api/them
 /* ---------- 弹窗：README ---------- */
 let detailSeq=0;
 function openModal(html){const m=$('#modal');if(!m)return;m.innerHTML=html;$('#modalMask').classList.add('open');}
-function closeModal(){ updOpen=false; const m=$('#modalMask');if(m)m.classList.remove('open'); }
+function closeModal(){ updOpen=false; refOpen=false; const m=$('#modalMask');if(m)m.classList.remove('open'); }
 $('#modalMask').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 
@@ -548,6 +549,10 @@ async function pollJob(force){
     const s=await api('/api/job');
     const j=s.running[0]|| (jobShown && s.recent.find(x=>x.id===jobShown));
     if(j){
+      if(refOpen && j.kind==='refresh'){
+        // 刷新清单由 doRefresh 自行轮询到弹窗，右下角任务框不介入
+        pollTimer=setTimeout(()=>pollJob(true),800); return;
+      }
       showJob(j);
       if(j._since===undefined)j._since=0;
       const lg=await api(`/api/job/${j.id}?since=${j._since}`);
@@ -565,7 +570,41 @@ async function pollJob(force){
     }
   }catch(e){ pollTimer=setTimeout(()=>pollJob(),3000); }
 }
-function doRefresh(){startJob('/api/refresh');}
+/* ---------- 弹窗：刷新清单 ---------- */
+let refOpen = false, refLogs = [];
+function renderRefreshModal() {
+  if (!refOpen) return;
+  const log = refLogs.map(l => esc(l)).join('\n') || '…等待响应…';
+  openModal(`<h3>刷新清单</h3>
+    <div class="sub">正在从 GitHub 拉取 4 份官方清单（community-plugins / stats / removed / themes）……</div>
+    <pre class="reflog">${log}</pre>
+    <div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">
+      <button class="btn" onclick="closeRef()">关闭</button>
+    </div>`);
+}
+async function doRefresh() {
+  refOpen = true; refLogs = [];
+  renderRefreshModal();
+  try {
+    const j = await api('/api/refresh', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    const id = j.job;
+    let since = 0;
+    while (true) {
+      const lg = await api(`/api/job/${id}?since=${since}`);
+      if (lg.lines.length) { refLogs.push(...lg.lines); since = lg.next; renderRefreshModal(); }
+      if (lg.status !== 'running') break;
+      await new Promise(r => setTimeout(r, 800));
+    }
+    renderRefreshModal();
+    toast(lg.status === 'done' ? '✅ 清单刷新完成' : '❌ 清单刷新失败');
+  } catch (e) {
+    refLogs.push('❌ 启动失败：' + e.message);
+    renderRefreshModal();
+    toast('❌ ' + e.message);
+  }
+}
+function closeRef() { refOpen = false; closeModal(); }
+
 function doInstall(id){startJob('/api/install',{id});}
 function doUpdateAll(){startJob('/api/update',{all:true});}
 
