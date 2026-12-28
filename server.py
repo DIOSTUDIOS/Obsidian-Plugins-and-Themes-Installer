@@ -577,7 +577,9 @@ class Handler(BaseHTTPRequestHandler):
                 if v:
                     c["vault"] = v
             if "proxies" in b and isinstance(b["proxies"], list):
-                c["proxies"] = [str(x) for x in b["proxies"]]
+                c["proxies"] = [str(x).strip() for x in b["proxies"]]
+                if not any(c["proxies"]):
+                    c["proxies"] = list(core.DEFAULT_PROXIES)
             if "obsidian_version" in b:
                 c["obsidian_version"] = b["obsidian_version"] or None
             if "cache_days" in b:

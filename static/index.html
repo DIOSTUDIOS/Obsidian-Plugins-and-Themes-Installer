@@ -506,7 +506,7 @@ function openSettings(){
         <div class="hint">决定「装哪个插件版本」的兼容基准，一般留空。</div></div>
       <div class="field"><label>代理前缀（按尝试顺序，每行一个）</label>
         <textarea id="sProxy" rows="4">${esc((cfg.proxies||[]).join('\n'))}</textarea>
-        <div class="hint">GitHub 加速前缀，空行代表直连兜底。国内保持默认即可。</div></div>
+        <div class="hint">GitHub 加速前缀，每行一个、按顺序试；留空自动用内置默认链 gh-proxy.com → ghproxy.net → 直连。空行即「不加前缀直连兜底」。国内保持默认即可，无需填写。</div></div>
       <div class="field"><label>清单缓存天数</label>
         <input id="sCache" value="${esc(cfg.cache_days||7)}" style="max-width:120px">
         <div class="hint">超过这个天数自动重新拉取插件清单（约 12 秒）；README 缓存同样按此天数失效。</div></div>
