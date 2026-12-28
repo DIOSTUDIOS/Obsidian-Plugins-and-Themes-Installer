@@ -1,5 +1,25 @@
 # obsplugins-gui devlog
 
+## v20261228.002 —— 代理前缀回落修复 + 文案澄清
+
+**日期**：2026-12-28
+**范围**：用户问「设置里的代理前缀怎么没了」。查明字段一直在，是笔记本上 `config.json` 存成了 `proxies: [""]`（旧版保存遗留），文本框显示为空。
+
+### 完成项
+
+- `server.py` `POST /api/config`：`proxies` 每项先 `strip()`；若全空/仅空白行，回落 `core.DEFAULT_PROXIES`（gh-proxy.com → ghproxy.net → 直连），避免存下只剩直连的配置
+- `static/index.html`：代理字段提示改为「每行一个、按顺序试；留空自动用内置默认链…国内保持默认即可，无需填写」
+- 笔记本 `C:\Users\amos\.obsidianplugins\config.json`：`proxies` 从 `[""]` 修回默认三行链
+
+### 验证记录
+
+- `ast.parse` server.py OK；index.html 两个 `<script>` 块 `node --check` 均 exit 0
+- `/api/config` 三例实测：`[]` → 默认三行链；`["","  ",""]` → 默认三行链；`["https://gh-proxy.com/","https://my.proxy/"]` → 原样保留（不误伤自定义）
+
+### 踩坑
+
+- ⚠️ 判断"全空"不能用 `any(list)` 直接判原始值：`["  "]` 里 `"  "` 是真值，会被当成有效前缀。必须先 strip 再判。
+
 ## v20261228.001 —— 默认端口 8765→8899
 
 **日期**：2026-12-28
