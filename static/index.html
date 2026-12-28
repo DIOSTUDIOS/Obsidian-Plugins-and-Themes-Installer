@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>社区插件 — obp</title>
+<title>Obsidian Plugins &amp; Theme Installer</title>
 <style>
 :root{
   /* Obsidian light 变量（官方值） */
@@ -46,10 +46,9 @@ header .logo{font-weight:600;color:var(--text-title);white-space:nowrap}
 .tab:hover{background:var(--background-modifier-hover)}
 .tab.active{background:var(--background-modifier-hover);color:var(--text-title);font-weight:600}
 header .vault{
-  color:var(--text-muted);font-size:12px;max-width:40ch;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap;cursor:pointer;
+  color:var(--text-muted);font-size:12.5px;max-width:44ch;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
 }
-header .vault:hover{color:var(--text-normal)}
 header .vault.bad{color:var(--danger)}
 header .spacer{flex:1}
 .btn{
@@ -121,7 +120,7 @@ select.btn{appearance:none;border:none;background:transparent;color:var(--text-n
 .st.done{background:#e3f3e8;color:#2e7d32}
 .st.failed{background:#fbe9ea;color:#d64545}
 .joblog{max-height:210px;overflow-y:auto;padding:10px 14px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:var(--text-normal)}
-/* ---------- 弹窗（README / 设置） ---------- */
+/* ---------- 弹窗（README / 设置 / 检查更新） ---------- */
 .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:20;padding:26px 14px;overflow-y:auto}
 .modal-mask.open{display:flex}
 .modal{
@@ -139,6 +138,14 @@ a:hover{text-decoration:underline}
 .dmeta{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--text-muted);margin-top:4px}
 .ddesc{font-size:13.5px;line-height:1.6;margin:12px 0 0;color:var(--text-normal)}
 .mdsrc{font-size:11.5px;color:var(--text-faint);margin-top:14px}
+/* ---------- 检查更新表格 ---------- */
+.uptbl{width:100%;border-collapse:collapse;margin-top:14px;font-size:13.5px}
+.uptbl th,.uptbl td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--background-modifier-border)}
+.uptbl th{font-size:12px;font-weight:600;color:var(--text-muted);background:var(--background-secondary)}
+.uptbl tr.up{background:var(--background-secondary)}
+.uptbl td.cur{color:var(--text-muted);white-space:nowrap}
+.uptbl td.newv{color:var(--interactive-accent-hover);font-weight:600;white-space:nowrap}
+.uptbl td.same{color:var(--text-faint);white-space:nowrap}
 /* ---------- README 排版 ---------- */
 .md{font-size:14px;line-height:1.65;color:var(--text-normal);margin-top:14px;word-wrap:break-word}
 .md h2,.md h3,.md h4,.md h5,.md h6{color:var(--text-title);margin:18px 0 8px;line-height:1.3}
@@ -180,16 +187,15 @@ a:hover{text-decoration:underline}
 </head>
 <body>
 <header>
-  <span class="logo">obp · Obsidian 插件安装器</span>
+  <span class="logo">Obsidian Plugins &amp; Theme Installer</span>
+  <span class="vault" id="vaultChip">…</span>
   <div class="tabs">
-    <div class="tab active" data-view="plugins">社区插件</div>
+    <div class="tab active" data-view="plugins">插件</div>
     <div class="tab" data-view="themes">主题</div>
   </div>
   <span class="spacer"></span>
-  <span class="vault" id="vaultChip" title="点击打开设置">…</span>
   <button class="btn" id="btnRefreshList">刷新清单</button>
   <button class="btn" id="btnCheckUpdates">检查更新</button>
-  <button class="btn accent" id="btnUpdateAll">全部更新</button>
   <button class="btn" id="btnSettings">设置</button>
 </header>
 <main>
@@ -225,7 +231,8 @@ async function boot(){
 }
 function renderVault(){
   const c=$('#vaultChip'); if(!c)return;
-  c.textContent = state.vault_ok?('vault：'+state.vault):'⚠ 未配置 vault — 点这里设置';
+  c.textContent = state.vault_ok?('当前仓库：'+state.vault):'⚠ 未配置 vault';
+  c.title = state.vault_ok?state.vault:'未配置 vault，点右上角「设置」填写';
   c.className='vault'+(state.vault_ok?'':' bad');
 }
 
@@ -240,7 +247,7 @@ function renderView(){
   else renderThemes();
 }
 
-/* ---------- 社区插件列表 ---------- */
+/* ---------- 插件列表 ---------- */
 let searchSeq=0;
 async function renderPluginList(reset){
   if(reset!==false){offset=0;items=[];}
@@ -344,7 +351,7 @@ function installTheme(i){const t=_themeCache[i];if(!t)return;startJob('/api/them
 /* ---------- 弹窗：README ---------- */
 let detailSeq=0;
 function openModal(html){const m=$('#modal');if(!m)return;m.innerHTML=html;$('#modalMask').classList.add('open');}
-function closeModal(){const m=$('#modalMask');if(m)m.classList.remove('open');}
+function closeModal(){ updOpen=false; const m=$('#modalMask');if(m)m.classList.remove('open'); }
 $('#modalMask').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 
@@ -528,8 +535,12 @@ function appendLog(lines){const el=$('#jobLog');if(!el)return;el.textContent+=li
 async function startJob(path,body){
   try{
     const j=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
-    jobShown=j.job; showJob({id:j.job,kind:j.job,status:'running'}); pollJob(true);
-  }catch(e){toast(e.message);}
+    jobShown=j.job; showJob({id:j.job,kind:j.job,status:'running'}); pollJob(true); return true;
+  }catch(e){toast(e.message); return false;}
+}
+async function afterJob(){
+  await reloadState(); renderView();
+  if(updOpen){ updBusy=false; await loadUpdRows(); renderUpdateModal(); }
 }
 async function pollJob(force){
   clearTimeout(pollTimer);
@@ -544,12 +555,11 @@ async function pollJob(force){
       if(lg.status!=='running'){
         toast(lg.status==='done'?`✅ ${j.kind} 完成`:`❌ ${j.kind} 失败（详见任务日志）`);
         jobShown=null;
-        await reloadState();
-        renderView();
+        await afterJob();
       }else pollTimer=setTimeout(()=>pollJob(true),800);
       const r2=s.running[0]; if(r2)r2._since=j._since;
     }else if(jobShown){
-      jobShown=null; await reloadState(); renderView();
+      jobShown=null; await afterJob();
     }else{
       pollTimer=setTimeout(()=>pollJob(),4000);
     }
@@ -558,12 +568,44 @@ async function pollJob(force){
 function doRefresh(){startJob('/api/refresh');}
 function doInstall(id){startJob('/api/install',{id});}
 function doUpdateAll(){startJob('/api/update',{all:true});}
-function doCheckUpdates(){startJob('/api/check-updates');}
+
+/* ---------- 弹窗：检查更新 ---------- */
+let updOpen=false, updBusy=false, updRows=[];
+async function loadUpdRows(){
+  try{
+    const j=await api('/api/plugins?filter=installed&sort=name&limit=500');
+    updRows=j.items||[];
+  }catch(e){ updRows=[]; toast(e.message); }
+  updRows.sort((a,b)=>((b.latest?1:0)-(a.latest?1:0))||String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()));
+}
+function renderUpdateModal(){
+  if(!updOpen)return;
+  const n=updRows.length, nUp=updRows.filter(r=>r.latest).length;
+  const rows=updRows.map(r=>`<tr${r.latest?' class="up"':''}>`+
+      `<td>${esc(r.name)}</td>`+
+      `<td class="cur">v${esc(r.installed)}</td>`+
+      `<td class="${r.latest?'newv':'same'}">${r.latest?('v'+esc(r.latest)):(r.remote_version?'已是最新':'未检查')}</td></tr>`).join('');
+  openModal(`<h3>检查更新</h3>
+    <div class="sub">已安装 ${n} 个${nUp?('，可升级 '+nUp+' 个'):''}${updBusy?' · 正在核对最新版本…':''}</div>
+    <table class="uptbl"><thead><tr><th>插件</th><th>当前版本</th><th>可升级版本</th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="3">这个仓库里还没有安装插件</td></tr>'}</tbody></table>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn accent" ${nUp?'':'disabled'} onclick="updateFromModal()">更新全部</button>
+      <button class="btn" onclick="closeUpd()">关闭</button>
+    </div>`);
+}
+async function doCheckUpdates(){
+  updOpen=true; updBusy=true; renderUpdateModal();
+  await loadUpdRows(); renderUpdateModal();
+  updBusy=await startJob('/api/check-updates');
+  renderUpdateModal();
+}
+function updateFromModal(){ startJob('/api/update',{all:true}); }
+function closeUpd(){ updOpen=false; updBusy=false; closeModal(); }
+
 $('#btnRefreshList').onclick=doRefresh;
 $('#btnCheckUpdates').onclick=doCheckUpdates;
-$('#btnUpdateAll').onclick=doUpdateAll;
 $('#btnSettings').onclick=openSettings;
-$('#vaultChip').onclick=openSettings;
 async function reloadState(){state=await api('/api/state');renderVault();}
 
 boot();

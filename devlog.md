@@ -1,5 +1,30 @@
 # obsplugins-gui devlog
 
+## v20261228.006 —— 顶栏改名 + 检查更新改成弹窗
+
+**日期**：2026-12-28
+
+### 完成项
+
+- 顶栏标题 `obp · Obsidian 插件安装器` → **`Obsidian Plugins & Theme Installer`**（`<title>` 同步改掉，原来是「社区插件 — obp」）
+- tab `社区插件` → **`插件`**
+- 仓库路径块从右侧挪到 **标题与 tab 之间**，文案 `vault：…` → **`当前仓库：…`**；去掉点击行为（原来点了会弹设置窗）和 `cursor:pointer`/hover，只留 hover title 显示完整路径；未配置时仍是红色 `⚠ 未配置 vault`
+- 「检查更新」改成弹窗：三列表格（插件 / 当前版本 / 可升级版本），可升级的排最前并整行高亮；弹窗内按钮 **更新全部** + 关闭，顶栏的「全部更新」按钮删除
+- 弹窗先用已有数据立即渲染，再后台跑 `/api/check-updates`；任务结束由 `afterJob()` 重读并刷新表格，**点「更新全部」不会再拉一遍可更新列表**，直接 `/api/update {all:true}`
+- `server.py` `build_index()`：新增 `remote_version` 字段（已解析到的远端版本，无论是否有更新）。原来只有更新时才写 `latest`，界面无法区分「已核对过、确实最新」和「还没核对」，第三列会误显示
+- `startJob()` 现在返回布尔；`closeModal()` 会顺带置 `updOpen=false`（Esc / 点遮罩关闭后不会被后台任务重新弹出）
+
+### 验证记录
+
+- `ast.parse` OK；两段 `<script>` `node --check` exit 0
+- dioserver 端到端：`POST /api/check-updates` → job `done` → `GET /api/plugins?filter=installed` 两行都拿到 `remote_version`（HiNote 0.6.2 / Image auto upload 4.1.0，`latest` 为空＝已是最新）
+- 把 `renderUpdateModal` / `esc` / 排序式从 index.html 里抽出来在 node 里跑四种场景：有可升级（可升级在前、按钮可用、1 行高亮）/ 全最新（按钮 disabled、显示「已是最新」）/ 空仓库（占位行）/ 弹窗已关（不重渲染）——全部符合预期
+- 残留检查：`社区插件` / `btnUpdateAll` / `vaultChip').onclick` / `obp · ` 全为 0
+
+### 踩坑
+
+- ⚠️ 判断「已核对过且最新」不能只看 `latest` 有没有值：`latest` 只在真的更新时才被填，空值同时意味着「最新」和「没查过」。必须另存一个 `remote_version`。
+
 ## v20261228.005 —— 按钮文案微调
 
 **日期**：2026-12-28

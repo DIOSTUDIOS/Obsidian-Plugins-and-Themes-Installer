@@ -324,6 +324,8 @@ def build_index(force: bool = False) -> dict:
             "enabled": pid in enabled,
             "removed": rm.get(pid.lower(), {}).get("reason") if pid.lower() in rm else None,
         }
+        if lv:
+            entry["remote_version"] = lv
         if iv and lv and core.newer(lv, iv):
             entry["latest"] = lv
         out.append(entry)
