@@ -22,6 +22,7 @@ import time
 import webbrowser
 from pathlib import Path
 from types import SimpleNamespace
+import urllib.request
 from urllib.parse import urlparse, parse_qs, quote
 
 # PyInstaller 打包后（exe 运行）资源在 sys._MEIPASS 里；源码运行时在项目目录。
@@ -37,6 +38,8 @@ import obsidian_plugins as core  # noqa: E402
 
 VERSION = "0.1.0"
 PORT = int(os.environ.get("OBP_GUI_PORT", "8899"))
+APP_MARK = "obsidian-plugin-installer"   # /api/state 里的身份标记，用来认出「已经是本程序在跑」
+PORT_TRIES = 12                          # 8899 被占时最多往后试多少个端口
 AUTO_OPEN = os.environ.get("OBP_GUI_NO_OPEN", "") == ""
 
 # 写死的运行参数（不给用户在界面上改，填错反而容易坏）
@@ -579,6 +582,7 @@ class Handler(BaseHTTPRequestHandler):
             ok, vault = vault_ok()
             idx = build_index()
             return self.send_json({
+                "app": APP_MARK,
                 "version": VERSION,
                 "core_version": core.VERSION,
                 "vault": vault,
@@ -894,6 +898,50 @@ def open_window(url: str) -> bool:
     return _open_pywebview(url) or _open_app_window(url)
 
 
+def _probe_existing(port: int) -> bool:
+    """这个端口上跑的是不是我们自己的界面（别的程序占着 8899 不算）。"""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5) as r:
+            if r.status != 200:
+                return False
+            data = json.loads(r.read().decode("utf-8", "replace"))
+        return data.get("app") == APP_MARK
+    except Exception:
+        return False
+
+
+def bind_server():
+    """起服务。返回 (httpd, url, reuse)。
+
+    reuse=True：8899 上已经有本程序在跑，这个进程只负责再开一个窗口；
+    httpd=None 且 reuse=False：彻底起不动。
+    exe 是 windowed 的，bind 失败不会有任何提示，所以这里必须自己兜住。
+    """
+    ports = [PORT] + [PORT + i for i in range(1, PORT_TRIES)]
+    for port in ports:
+        try:
+            httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        except OSError as exc:
+            if port == PORT and _probe_existing(port):
+                print(f"端口 {port} 上已经有本程序在跑 → 复用那个实例，不再起第二个服务")
+                return None, f"http://127.0.0.1:{port}", True
+            print(f"端口 {port} 被别的程序占用：{exc}")
+            continue
+        if port != PORT:
+            print(f"端口 {PORT} 不可用 → 改用 {port}")
+        return httpd, f"http://127.0.0.1:{httpd.server_address[1]}", False
+
+    # 常规端口全被占（极少）：让系统挑一个空闲端口，保证窗口一定打得开
+    try:
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        port = httpd.server_address[1]
+        print(f"{PORT_TRIES} 个常规端口全被占 → 用系统分配的空闲端口 {port}")
+        return httpd, f"http://127.0.0.1:{port}", False
+    except OSError as exc:
+        print(f"没有任何可用端口：{exc}")
+        return None, f"http://127.0.0.1:{PORT}", False
+
+
 def main():
     print(f"obp-gui {VERSION} · 核心 obsplugins {core.VERSION}")
     print(f"配置目录：{core.HOME}")
@@ -911,8 +959,20 @@ def main():
         print(f"清单缓存：最旧一份 {oldest:.1f} 天前 · {CACHE_DAYS} 天内直接复用"
               f"{'（已超期，下次请求会重抓）' if oldest >= CACHE_DAYS else ''}")
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    url = f"http://127.0.0.1:{PORT}"
+    httpd, url, reuse = bind_server()
+
+    if reuse:
+        # 已有实例在服务：本进程只管再开一个窗口，关窗口就退出，绝不动别人的服务
+        if HEADLESS:
+            print("已有实例在服务，无窗口模式下本进程直接退出")
+            return
+        open_window(url)
+        print("窗口已关闭（服务由之前那个实例继续提供）")
+        return
+
+    if httpd is None:
+        print("启动失败：端口起不动，详见 gui.log")
+        return
 
     if HEADLESS:
         print(f"界面：{url}   （无窗口模式，Ctrl+C 停止）")

@@ -1,5 +1,29 @@
 # obsplugins-gui devlog
 
+## v20261228.012 —— 端口占用与单实例 + exe 图标
+
+**日期**：2026-12-28
+
+### 起因
+exe 现在是 windowed（无控制台），一旦端口起不动就是**静默失败**：双击后什么窗口都没有，用户只能以为"程序坏了"。另外图标还是 PyInstaller 默认那个。
+
+### 完成项
+- `/api/state` 增加身份标记 `"app": "obsidian-plugin-installer"`，用来区分"8899 上是我们自己"和"8899 被别的程序占着"。
+- 新增 `bind_server()`：
+  - 8899 上已有本程序 → `reuse=True`，本进程不再起服务，只开一个窗口指向已有实例；关窗口即退出，**不会 shutdown 别人的服务**。
+  - 8899 被别的程序占用 → 往后试 12 个端口（8900…8910），用第一个能绑上的。
+  - 全都失败（几乎不可能）→ `ThreadingHTTPServer(("127.0.0.1", 0))` 让系统挑空闲端口，保证窗口一定打得开。
+  - 彻底起不动 → 打印"启动失败"到 `gui.log`。
+- 图标：`assets/app.svg` → `assets/app.ico`（16/24/32/48/64/128/256 共 7 尺寸，32bpp，27,761 字节），Actions 打包加 `--icon=assets/app.ico`。构图是紫渐变圆角方块 + 白色拼图块；源图标取自 Iconify 的 `mdi:puzzle`（Apache-2.0），没用 Obsidian 官方 logo（商标问题）。备选 `B_gem`（`lucide:gem`）、`C_package`（`lucide:package`）留在 `/tmp/icons/`。
+
+### 验证记录
+- `/tmp/test_port.py` 三情形：A 干净端口 8981 → 正常起、`/api/state` 200、`app=obsidian-plugin-installer`、插件 12303；B 同端口再起 → `reuse=True`、不起第二个 httpd；C 8982 上跑一个外来的 `/api/state`（返回 `{"hello":"foreign"}`）→ 认出不是自己、改用 8983 并正常服务。`RESULT: PASS`。
+- ICO 结构解析：`reserved=0 type=1 条目数=7`，16→256 全在。
+
+### 踩坑
+- ⚠️ windowed exe 没有任何 stdout 出口，**bind 失败必须自己兜住并给出替代方案**，否则故障表现为"双击没反应"，比原来有控制台时更难查。
+- 判断"是不是自己"必须靠 API 里的身份标记，不能只看端口能否连通：`PhoneBoxAgent.exe` 这类程序也会占端口并且能应答。
+
 ## v20261228.011 —— exe 改为 windowed 打包，双击不再弹命令行窗口
 
 **日期**：2026-12-28

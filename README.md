@@ -40,7 +40,7 @@ scripts/obp-gui.sh
 - Obsidian 版本自动探测本机安装（`%APPDATA%\obsidian\obsidian-<ver>.asar` 优先，其次注册表登记的 `Obsidian.exe` 文件版本）；探测不到才回落到官方最新 release 做兼容基准。vault 目录本身不记录 Obsidian 版本。
 - 想临时覆盖版本可在设置里改配置文件的办法已取消；如需固定，直接改 `server.py` 的常量。
 
-端口默认 8899，冲突时设 `OBP_GUI_PORT=8888`。
+端口默认 8899（可用 `OBP_GUI_PORT` 覆盖）。双击第二次不会起第二个服务：认出 8899 上已经是本程序，就直接复用那个实例再开一个窗口；若 8899 是被别的程序占的，自动往后试 12 个端口，都不行就用系统分配的空闲端口，保证窗口一定打得开。
 
 调试 / CI 用：`OBP_GUI_NO_OPEN=1`（或 `--no-window`）只起服务、不开任何窗口。
 
@@ -57,6 +57,8 @@ scripts/obp-gui.sh
 ## 打包成 Windows exe（分发给别人，对方不用装 Python）
 
 仓库自带 GitHub Actions：推一个 `v*` tag（或在 Actions 页手动 Run workflow），会在 **windows-latest** 上用 PyInstaller 打包，跑一次冒烟测试（启动 exe → 请求 `/api/state`、`/api/plugins`、`/api/themes`，数量异常直接判失败），然后把 `opti-windows.zip` 挂到对应的 Release 上。
+
+打包用 `assets/app.ico`（多尺寸 16–256，源图 `assets/app.svg`，图标本体取自开源图标库 Iconify 的 Material Design Icons / Lucide），exe、快捷方式、任务栏都用它。
 
 产物是 `opti.exe` + 同目录的运行库和 `static/`，对方解压后双击 `opti.exe` 即可：只有一个独立窗口，**没有命令行窗口**（打包用 `--noconsole`；exe 里已打包 pywebview，那台机器 WebView2 不可用会自动退回 Edge app 窗口）。
 
