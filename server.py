@@ -29,7 +29,7 @@ sys.path.insert(0, str(HERE / "vendor"))
 import obsidian_plugins as core  # noqa: E402
 
 VERSION = "0.1.0"
-PORT = int(os.environ.get("OBP_GUI_PORT", "8765"))
+PORT = int(os.environ.get("OBP_GUI_PORT", "8899"))
 AUTO_OPEN = os.environ.get("OBP_GUI_NO_OPEN", "") == ""
 
 # --------------------------------------------------------------------------- #

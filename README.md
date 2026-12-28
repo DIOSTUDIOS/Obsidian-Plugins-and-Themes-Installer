@@ -7,7 +7,7 @@ obsplugins 的本地 Web 封装：复刻 Obsidian「第三方插件」市场界�
 ### Windows（DIOMateBook）
 
 1. 确保已装 Python 3.10+（`python --version`；没有就 `winget install -e --id Python.Python.3.12`）
-2. 双击 `scripts\obp-gui.bat` → 自动打开浏览器 `http://127.0.0.1:8765`
+2. 双击 `scripts\obp-gui.bat` → 自动打开浏览器 `http://127.0.0.1:8899`
 3. 第一次打开先进「设置」，把 **vault 路径**填成你的 Obsidian 库：
    - 映射盘：`X:\`
    - 或 UNC：`\\192.168.3.102\diobsidian`
@@ -31,7 +31,7 @@ scripts/obp-gui.sh
 
 vault 路径、Obsidian 兼容版本、代理前缀、缓存天数都在「设置」页改，存到 `config.json`。
 
-端口默认 8765，冲突时设 `OBP_GUI_PORT=8888`。
+端口默认 8899，冲突时设 `OBP_GUI_PORT=8888`。
 
 ## 目录
 
