@@ -58,13 +58,17 @@ scripts/obp-gui.sh
 
 仓库自带 GitHub Actions：推一个 `v*` tag（或在 Actions 页手动 Run workflow），会在 **windows-latest** 上用 PyInstaller 打包，跑一次冒烟测试（启动 exe → 请求 `/api/state`、`/api/plugins`、`/api/themes`，数量异常直接判失败），然后把 `opti-windows.zip` 挂到对应的 Release 上。
 
-产物是 `opti.exe` + 同目录的运行库和 `static/`，对方解压后双击 `opti.exe` 即可，自动弹出独立窗口（exe 里已打包 pywebview；若那台机器 WebView2 不可用，会自动退回 Edge app 窗口）。
+产物是 `opti.exe` + 同目录的运行库和 `static/`，对方解压后双击 `opti.exe` 即可：只有一个独立窗口，**没有命令行窗口**（打包用 `--noconsole`；exe 里已打包 pywebview，那台机器 WebView2 不可用会自动退回 Edge app 窗口）。
+
+exe 没有控制台，出问题看日志：`%USERPROFILE%\.obsidianplugins\gui.log`。停止程序就关窗口；万一没有任何窗口，在任务管理器里结束 `opti.exe`。
+
+用 `scripts\obp-gui.bat` 源码运行则必然先有个 cmd 窗口（.bat 本身如此），窗口起来后会自动隐藏。
 
 本地自己打一次（Windows，需 `pip install pyinstaller`）：
 
 ```powershell
 pip install pyinstaller "pywebview[winforms]"
-pyinstaller --noconfirm --clean --name opti --onedir --paths vendor --add-data=static:static `
+pyinstaller --noconfirm --clean --name opti --onedir --noconsole --paths vendor --add-data=static:static `
   --collect-all webview --collect-all pythonnet --collect-all clr_loader `
   --hidden-import=clr --hidden-import=proxy_tools --hidden-import=bottle server.py
 ```

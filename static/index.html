@@ -648,6 +648,9 @@ $('#btnSettings').onclick=openSettings;
 async function reloadState(){state=await api('/api/state');renderVault();}
 
 boot();
+if (location.search.indexOf('nowindow') >= 0) {
+  toast('未启用独立窗口：程序正在后台运行。有控制台按 Ctrl+C 停止；没有就在任务管理器里结束 opti.exe。', 12000);
+}
 </script>
 </body>
 </html>

@@ -1,5 +1,27 @@
 # obsplugins-gui devlog
 
+## v20261228.011 —— exe 改为 windowed 打包，双击不再弹命令行窗口
+
+**日期**：2026-12-28
+
+### 起因
+实机（DIOMateBook，`C:\Users\amos\Downloads\opti\opti.exe`）反馈：双击先弹一个命令行窗口，之后才看到真正界面。`gui.log` 证实走的是第一层 `独立窗口：pywebview`，关窗口也确实 `窗口已关闭 → 服务停止`；那个命令行窗口是 PyInstaller 默认给的 console 子系统窗口（我们的 `ShowWindow(SW_HIDE)` 是在窗口起来之后才隐藏，所以先看到它）。
+
+### 完成项
+- Actions 打包加 `--noconsole` → Windows 不再给 `opti.exe` 分配控制台，双击只有界面窗口。
+- `server.py` 加 `_NullWriter`：`--noconsole` 下 `sys.__stdout__` / `sys.__stderr__` 是 `None`，`_Tee` 的 fallback 必须兜底，否则任何 `print()` 直接 `AttributeError`。
+- `GUI_LOG` 定义处立刻 `core.HOME.mkdir(parents=True, exist_ok=True)`：原来 `HOME` 要等 `core.load_config()` 才创建，启动早期的报错写不进日志（日志文件压根不存在），现在启动横幅一开始就能落盘。
+- 第三层降级（pywebview 和 Edge/Chrome 都没有）时打开 `?nowindow=1`，页面自己弹 toast 告诉用户怎么停：有控制台 Ctrl+C，没有就在任务管理器结束 `opti.exe` —— windowed 打包后这条路径否则没有任何出口。
+
+### 验证记录
+- `/tmp/test_noconsole.py` 模拟 `sys.__stdout__ = None` 后 import + 起服务（8997）：不崩，`fallback: _NullWriter`；`/api/state`、`/api/plugins?limit=1`（318 B）、`/api/themes`（132,526 B）、`/`（35,600 B）全 200；`gui.log` 166 字节，完整横幅 + `[索引] 重建 7.39s / 0.09s` 都在里面。
+- `static/index.html` 两个 script 块 `node --check` 均 exit 0；`nowindow` toast 已进页面。
+
+### 踩坑
+- ⚠️ **`--noconsole` 之后 stdout/stderr 是 None**，任何直接依赖 `sys.__stdout__` 的日志层都要有 `_NullWriter` 兜底，且诊断日志必须另有文件（`gui.log`）。
+- ⚠️ windowed 程序没有 Ctrl+C 出口：所有窗口层都失败时必须在界面里给出停止说明，否则只能任务管理器。
+- 源码运行（`obp-gui.bat`）必然先有个 cmd 窗口，这是 .bat 本身的性质；要干净体验就用 exe。
+
 ## v20261228.010 —— 独立窗口（pywebview → Edge/Chrome app 模式 → 普通浏览器）
 
 **日期**：2026-12-28

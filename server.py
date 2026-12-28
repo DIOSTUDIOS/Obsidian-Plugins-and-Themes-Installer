@@ -189,6 +189,16 @@ for _s in (sys.__stdout__, sys.__stderr__):
             pass
 
 
+class _NullWriter:
+    """PyInstaller --noconsole 时 sys.__stdout__ 是 None，得有东西兜底。"""
+
+    def write(self, text):
+        return None
+
+    def flush(self):
+        return None
+
+
 class _Tee:
     def __init__(self, fallback):
         self.fallback = fallback
@@ -209,6 +219,10 @@ class _Tee:
 # 控制台被隐藏（独立窗口模式）后，日志只能落文件，用来事后诊断
 GUI_LOG = core.HOME / "gui.log"
 _log_lock = threading.Lock()
+try:
+    core.HOME.mkdir(parents=True, exist_ok=True)  # 启动早期就要能写日志
+except OSError:
+    pass
 
 
 def _log_file(text: str):
@@ -222,8 +236,8 @@ def _log_file(text: str):
         pass
 
 
-sys.stdout = _Tee(sys.__stdout__)
-sys.stderr = _Tee(sys.__stderr__)
+sys.stdout = _Tee(sys.__stdout__ or _NullWriter())
+sys.stderr = _Tee(sys.__stderr__ or _NullWriter())
 
 
 # --------------------------------------------------------------------------- #
@@ -916,7 +930,9 @@ def main():
 
     print(f"界面：{url}   （Ctrl+C 停止）")
     try:
-        webbrowser.open(url)
+        # 走到第三层说明没有任何独立窗口；exe 是 windowed 的，没有控制台可 Ctrl+C，
+        # 所以给页面带个标记，让页面自己告诉用户怎么停
+        webbrowser.open(url + "?nowindow=1")
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
