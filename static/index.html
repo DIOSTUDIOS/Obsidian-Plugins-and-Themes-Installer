@@ -78,7 +78,7 @@ section.content{flex:1;overflow-y:auto;min-height:0;padding:12px 22px 70px}
 .search-wrap input:focus{border-color:var(--interactive-accent)}
 select.btn{appearance:none;border:none;background:transparent;color:var(--text-normal);font-size:13.5px;cursor:pointer;padding:4px 2px}
 .filter-menu{position:relative}
-#filterBtn{border:none;background:transparent;color:var(--text-normal);font-size:13.5px;cursor:pointer;padding:4px 2px}
+#filterBtn,#sortBtn{border:none;background:transparent;color:var(--text-normal);font-size:13.5px;cursor:pointer;padding:4px 2px}
 .filter-panel{
   position:absolute;right:0;top:32px;background:var(--background-primary);
   border:1px solid var(--background-modifier-border);border-radius:8px;
@@ -256,11 +256,14 @@ async function renderPluginList(reset){
   if(!document.getElementById('q')){ // 骨架只在缺失时重建，输入框不会被销毁
     $('#toolbarHost').innerHTML=`
       <div class="search-wrap"><input id="q" placeholder="搜索..." value="${esc(query)}"></div>
-      <select class="btn" id="sortSel">
-        <option value="downloads" ${sort==='downloads'?'selected':''}>按下载量</option>
-        <option value="name" ${sort==='name'?'selected':''}>按名称</option>
-        <option value="author" ${sort==='author'?'selected':''}>按作者</option>
-      </select>
+      <div class="filter-menu sort-menu">
+        <button id="sortBtn">${sort==='downloads'?'按下载量':sort==='name'?'按名称':'按作者'}</button>
+        <div class="filter-panel" id="sortPanel">
+          <div data-s="downloads" class="${sort==='downloads'?'sel':''}">按下载量</div>
+          <div data-s="name" class="${sort==='name'?'sel':''}">按名称</div>
+          <div data-s="author" class="${sort==='author'?'sel':''}">按作者</div>
+        </div>
+      </div>
       <div class="filter-menu">
         <button id="filterBtn">筛选 ${filter!=='all'?'·':''}</button>
         <div class="filter-panel" id="filterPanel">
@@ -272,9 +275,15 @@ async function renderPluginList(reset){
     $('#content').innerHTML=`<div class="count-line" id="countLine">…</div><div id="cards"></div>`;
     const qEl=$('#q');
     let th; qEl.addEventListener('input',()=>{clearTimeout(th);th=setTimeout(()=>{query=qEl.value.trim();offset=0;items=[];refreshCards();},250);});
-    $('#sortSel').addEventListener('change',e=>{sort=e.target.value;offset=0;items=[];refreshCards();});
+    $('#sortBtn').addEventListener('click',e=>{e.stopPropagation();$('#sortPanel').classList.toggle('open');});
+    $('#sortPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{
+      sort=d.dataset.s; offset=0; items=[]; refreshCards();
+      $('#sortBtn').textContent=d.textContent; $('#sortPanel').classList.remove('open');
+    }));
     $('#filterBtn').addEventListener('click',e=>{e.stopPropagation();$('#filterPanel').classList.toggle('open');});
-    $('#filterPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{filter=d.dataset.f;offset=0;items=[];refreshCards();}));
+    $('#filterPanel').querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{
+      filter=d.dataset.f; offset=0; items=[]; refreshCards(); $('#filterPanel').classList.remove('open');
+    }));
   }
   await refreshCards();
 }
@@ -666,11 +675,15 @@ $('#btnRefreshList').onclick=doRefresh;
 $('#btnCheckUpdates').onclick=doCheckUpdates;
 $('#btnSettings').onclick=openSettings;
 document.addEventListener('click',e=>{
-  const fp=document.getElementById('filterPanel');
-  if(fp && !(e.target.closest && e.target.closest('.filter-menu'))) fp.classList.remove('open');
+  const inside = !!(e.target.closest && e.target.closest('.filter-menu'));
+  const fp=document.getElementById('filterPanel'); if(fp && !inside) fp.classList.remove('open');
+  const sp=document.getElementById('sortPanel');  if(sp && !inside) sp.classList.remove('open');
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){ const fp=document.getElementById('filterPanel'); if(fp)fp.classList.remove('open'); }
+  if(e.key==='Escape'){
+    const fp=document.getElementById('filterPanel'); if(fp)fp.classList.remove('open');
+    const sp=document.getElementById('sortPanel');  if(sp)sp.classList.remove('open');
+  }
 });
 async function reloadState(){state=await api('/api/state');renderVault();}
 
