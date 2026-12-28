@@ -1,5 +1,20 @@
 # obsplugins-gui devlog
 
+## v20261228.001 —— 默认端口 8765→8899
+
+**日期**：2026-12-28
+**范围**：端口 8765 在 DIOMateBook 被 PhoneBoxAgent 占用（WinError 10013），改默认端口为 8899。
+
+### 完成项
+
+- `server.py`：`OBP_GUI_PORT` 默认值 8765 → 8899（仍可用环境变量覆盖）
+- `README.md`：两处 8765 说明同步改为 8899
+
+### 验证记录
+
+- `python3 -c ast.parse` server.py 语法 OK；改动仅 PORT 默认值一行，无逻辑影响
+- 已 commit `093d050`，tag `v20261228.001`
+
 ## v20261225.009 —— 布局重构（顶栏 tab / 设置弹窗 / README 弹窗）
 
 **日期**：2026-12-25
