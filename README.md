@@ -21,15 +21,21 @@ scripts/obp-gui.sh
 
 ## 界面
 
-左侧导航：社区插件 / 主题 / 已安装 / 设置。
-顶栏：刷新清单、检查更新、全部更新。
-插件卡片：图标、名称、作者、下载量、简介、右侧按钮（安装 / 已安装 / 可更新）；点卡片看详情与版本下载趋势。
+顶栏两个 tab：社区插件 / 主题；右侧是刷新清单、检查更新、全部更新、设置。
+工具条：搜索框 + 排序（下载量 / 名称 / 作者）+ 筛选。
+插件卡片：图标、名称、作者、下载量、简介、右侧按钮（安装 / 已安装 / 可更新）；点卡片看 README 详情。
+设置弹窗只有 vault 路径一项（其余自动处理，见「配置」）。
 
 ## 配置
 
 配置与缓存目录由环境变量 `OBSIDIAN_PLUGINS_HOME` 决定（默认 `~/.obsidianplugins`，Windows 为 `%USERPROFILE%\.obsidianplugins`）。包含插件清单缓存、下载哈希记录、备份。
 
-vault 路径、Obsidian 兼容版本、代理前缀、缓存天数都在「设置」页改，存到 `config.json`。
+**设置页只需要填 vault 路径**，`config.json` 里也只存这一项。其余参数写死在 `server.py` 顶部，不给用户改：
+
+- `PROXIES` = `core.DEFAULT_PROXIES`：`gh-proxy.com → ghproxy.net → 直连`
+- `CACHE_DAYS` = 7：插件清单 / README 缓存天数
+- Obsidian 版本自动探测本机安装（`%APPDATA%\obsidian\obsidian-<ver>.asar` 优先，其次注册表登记的 `Obsidian.exe` 文件版本）；探测不到才回落到官方最新 release 做兼容基准。vault 目录本身不记录 Obsidian 版本。
+- 想临时覆盖版本可在设置里改配置文件的办法已取消；如需固定，直接改 `server.py` 的常量。
 
 端口默认 8899，冲突时设 `OBP_GUI_PORT=8888`。
 

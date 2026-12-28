@@ -1,5 +1,34 @@
 # obsplugins-gui devlog
 
+## v20261228.003 —— 设置只留 vault，其余写死 / 自动探测
+
+**日期**：2026-12-28
+**范围**：按用户要求「设置里只留 vault 路径，代理前缀、缓存天数写死在代码里」。
+
+### 完成项
+
+- `server.py`
+  - 顶部常量 `CACHE_DAYS = 7`、`PROXIES = core.DEFAULT_PROXIES`、`OBSIDIAN_PROBE_TTL = 600`
+  - `cfg()`：加载后强制覆盖 `proxies` / `cache_days`；`obsidian_version` 改为自动探测结果
+  - 新增 `detect_obsidian_version()`：`%APPDATA%\obsidian\obsidian-<ver>.asar`（Obsidian 自动更新后真正运行的版本）+ 注册表 `obsidian\shell\open\command` 定位 `Obsidian.exe`，再用 ctypes 读 PE 的 `VS_FIXEDFILEINFO`；取版本号最大者，结果缓存 600 秒；都探不到返回 None，核心回落到官方最新 release
+  - `POST /api/config` 只接受 `vault`，其他键直接忽略；`save_cfg()` 只写 `{"vault": ...}`，`config.json` 瘦身
+  - 启动横幅多打两行：探测到的 Obsidian 版本 / 缓存与代理
+- `static/index.html`：设置弹窗删掉 Obsidian 版本、代理前缀、缓存天数三个输入，改成一栏只读「自动处理（无需设置）」说明；`saveSettings()` 只提交 vault
+- `README.md`：「配置」与「界面」两节按新行为重写
+
+### 验证记录
+
+- `ast.parse` OK；`index.html` 两段 `<script>` `node --check` 均 exit 0；`sObs` / `sProxy` / `sCache` 残留引用 0
+- dioserver 冒烟：`POST /api/config` 带 `proxies/cache_days/obsidian_version` 全被忽略，`config.json` 只剩 `{"vault": ...}`；`/api/state` 返回 `cache_days:7`、`obsidian_version:null`（Linux 无 Obsidian，符合预期）
+- DIOMateBook 端到端（脚本内置起服务 + urllib 打 API）：junk 键全忽略；`obsidian_version=1.16.2`，来源 `本机自动更新包 obsidian-1.16.2.asar`；`cfg()` 实际使用 1.16.2 / 7 天 / 内置三行代理；落盘 `config.json` 只有 vault
+- 笔记本 `C:\Users\amos\.obsidianplugins\config.json` 已精简为 `{"vault": "X:\\"}`；测试临时目录与脚本已删除
+
+### 踩坑
+
+- ⚠️ Obsidian 的 vault 目录（`.obsidian/*.json`）**不记录 app 版本**，别指望从 vault 推版本；同机安装才可靠。
+- ⚠️ `C:\Obsidian\Obsidian.exe` 的文件版本是 1.15.1（安装器基线），而真正在跑的是自动更新后的 `obsidian-1.16.2.asar`。只读 exe 会拿到旧版本，所以 asar 优先、取最大值。
+- ⚠️ 从 Linux 经 ssh 驱动 Windows 时，`cmd /c "set VAR=x && cmd"` 会把 `&&` 前的空格吃进变量值（`obp_t \cache` → WinError 3）。用 `set "VAR=x"&&` 或干脆 scp 一个 .py 脚本跑，比在 shell 里转义省事得多。
+
 ## v20261228.002 —— 代理前缀回落修复 + 文案澄清
 
 **日期**：2026-12-28

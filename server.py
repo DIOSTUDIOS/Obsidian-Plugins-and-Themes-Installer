@@ -32,6 +32,11 @@ VERSION = "0.1.0"
 PORT = int(os.environ.get("OBP_GUI_PORT", "8899"))
 AUTO_OPEN = os.environ.get("OBP_GUI_NO_OPEN", "") == ""
 
+# 写死的运行参数（不给用户在界面上改，填错反而容易坏）
+CACHE_DAYS = 7                                   # 插件清单 / README 缓存天数
+PROXIES = list(core.DEFAULT_PROXIES)             # gh-proxy.com → ghproxy.net → 直连
+OBSIDIAN_PROBE_TTL = 600                         # Obsidian 版本探测缓存（秒）
+
 # --------------------------------------------------------------------------- #
 # 全局状态
 # --------------------------------------------------------------------------- #
@@ -46,17 +51,125 @@ _cfg_lock = threading.Lock()
 _INDEX_CACHE: dict = {"stamp": None, "plugins": [], "themes": []}
 
 
+# --------------------------------------------------------------------------- #
+# Obsidian 版本自动探测（GUI 侧；不动核心）
+#   vault 目录本身不记录 Obsidian 版本，所以去「同一台机器上的 Obsidian 安装」里找：
+#   1) 自动更新包 %APPDATA%\obsidian\obsidian-<ver>.asar（这是实际运行的版本）
+#   2) 注册表登记的 Obsidian.exe 文件版本
+#   取版本号最大的一个；都找不到就返回 None，核心回落到官方最新 release。
+# --------------------------------------------------------------------------- #
+ASAR_RE = re.compile(r"^obsidian-(\d+(?:\.\d+)+)\.asar$")
+
+
+def _ver_tuple(v: str) -> tuple[int, ...]:
+    parts = [int(x) for x in re.findall(r"\d+", v)]
+    return tuple(parts or [0])
+
+
+def _win_exe_path() -> str | None:
+    """从注册表的 obsidian 关联里取 Obsidian.exe 路径。"""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    for hive, key in (
+        (winreg.HKEY_CURRENT_USER, r"Software\Classes\obsidian\shell\open\command"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Classes\obsidian\shell\open\command"),
+    ):
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                cmd = (winreg.QueryValueEx(k, "")[0] or "").strip()
+        except OSError:
+            continue
+        m = re.search(r'"([^"]+\.exe)"', cmd) or re.search(r"(\S+\.exe)", cmd)
+        if m and Path(m.group(1)).is_file():
+            return m.group(1)
+    return None
+
+
+def _win_file_version(path: str) -> str | None:
+    """读 PE 文件的 VS_FIXEDFILEINFO（ctypes，无第三方依赖）。"""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Info(ctypes.Structure):
+            _fields_ = [(n, wintypes.DWORD) for n in (
+                "dwSignature", "dwStrucVersion", "dwFileVersionMS", "dwFileVersionLS",
+                "dwProductVersionMS", "dwProductVersionLS")]
+
+        def fmt(ms: int, ls: int) -> str:
+            parts = [ms >> 16, ms & 0xFFFF, ls >> 16, ls & 0xFFFF]
+            while parts and parts[-1] == 0:
+                parts.pop()
+            return ".".join(str(p) for p in parts)
+
+        version = ctypes.WinDLL("version")
+        size = version.GetFileVersionInfoSizeW(path, None)
+        if not size:
+            return None
+        buf = ctypes.create_string_buffer(size)
+        if not version.GetFileVersionInfoW(path, 0, size, buf):
+            return None
+        ptr, ln = ctypes.c_void_p(), wintypes.UINT()
+        if not version.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(ln)):
+            return None
+        info = ctypes.cast(ptr, ctypes.POINTER(Info)).contents
+        if info.dwSignature != 0xFEEF04BD:
+            return None
+        return fmt(info.dwFileVersionMS, info.dwFileVersionLS) or \
+            fmt(info.dwProductVersionMS, info.dwProductVersionLS) or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_OBS_PROBE: dict = {"ver": None, "src": "", "at": 0.0}
+
+
+def detect_obsidian_version() -> tuple[str | None, str]:
+    """返回 (版本, 来源说明)；探不到返回 (None, "")。结果缓存 OBSIDIAN_PROBE_TTL 秒。"""
+    if _OBS_PROBE["at"] and time.time() - _OBS_PROBE["at"] < OBSIDIAN_PROBE_TTL:
+        return _OBS_PROBE["ver"], _OBS_PROBE["src"]
+
+    cands: list[tuple[tuple[int, ...], str]] = []
+    data_dirs = [Path(appdata) / "obsidian" for appdata in
+                 (os.environ.get("APPDATA"), str(Path.home() / ".config"),
+                  str(Path.home() / "Library/Application Support")) if appdata]
+    for d in data_dirs:
+        if d.is_dir():
+            for f in d.glob("obsidian-*.asar"):
+                m = ASAR_RE.match(f.name)
+                if m:
+                    cands.append((_ver_tuple(m.group(1)), f"本机自动更新包 {f.name}"))
+    if os.name == "nt":
+        exe = _win_exe_path()
+        if exe:
+            v = _win_file_version(exe)
+            if v:
+                cands.append((_ver_tuple(v), f"本机 {exe}"))
+
+    ver, src = None, ""
+    if cands:
+        cands.sort(key=lambda x: x[0], reverse=True)
+        ver, src = ".".join(str(p) for p in cands[0][0]), cands[0][1]
+    _OBS_PROBE.update({"ver": ver, "src": src, "at": time.time()})
+    return ver, src
+
+
 def cfg() -> dict:
     global _cfg
     with _cfg_lock:
         if _cfg is None:
             _cfg = core.load_config()
+            _cfg["proxies"] = list(PROXIES)                 # 写死：不给用户改
+            _cfg["cache_days"] = CACHE_DAYS
+        _cfg["obsidian_version"] = detect_obsidian_version()[0]
         return _cfg
 
 
 def save_cfg() -> None:
     with _cfg_lock:
-        core.save_config(_cfg)
+        core.save_config({"vault": _cfg.get("vault", "")})   # 用户只需配 vault
 
 
 # --- 把核心里所有 print 汇进当前 job 的日志 --------------------------------- #
@@ -576,14 +689,6 @@ class Handler(BaseHTTPRequestHandler):
                 v = str(b["vault"]).strip().strip('"')
                 if v:
                     c["vault"] = v
-            if "proxies" in b and isinstance(b["proxies"], list):
-                c["proxies"] = [str(x).strip() for x in b["proxies"]]
-                if not any(c["proxies"]):
-                    c["proxies"] = list(core.DEFAULT_PROXIES)
-            if "obsidian_version" in b:
-                c["obsidian_version"] = b["obsidian_version"] or None
-            if "cache_days" in b:
-                c["cache_days"] = int(b["cache_days"])
             save_cfg()
             _INDEX_CACHE["stamp"] = None
             ok, vault = vault_ok()
@@ -610,8 +715,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def public_cfg() -> dict:
     c = cfg()
-    return {"vault": c.get("vault"), "proxies": c.get("proxies"),
-            "obsidian_version": c.get("obsidian_version"), "cache_days": c.get("cache_days")}
+    ver, src = detect_obsidian_version()
+    return {"vault": c.get("vault"), "cache_days": CACHE_DAYS,
+            "obsidian_version": ver, "obsidian_version_src": src,
+            "proxies": [p for p in PROXIES if p]}
 
 
 # --------------------------------------------------------------------------- #
@@ -622,6 +729,9 @@ def main():
     print(f"配置目录：{core.HOME}")
     ok, vault = vault_ok()
     print(f"vault：{vault}{'' if ok else '  [!] 未配置或不可访问，打开页面后先设置'}")
+    ver, src = detect_obsidian_version()
+    print(f"Obsidian：{ver or '未探测到（按官方最新版兼容）'}{f'  [{src}]' if src else ''}")
+    print(f"缓存：{CACHE_DAYS} 天 · 代理：{' → '.join(p or '直连' for p in PROXIES)}")
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     url = f"http://127.0.0.1:{PORT}"
     print(f"界面：{url}   （Ctrl+C 停止）")

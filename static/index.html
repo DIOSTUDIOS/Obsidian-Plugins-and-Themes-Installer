@@ -495,21 +495,17 @@ function md2html(src){
 /* ---------- 设置弹窗 ---------- */
 function openSettings(){
   const cfg=(state&&state.config)||{};
+  const ov=cfg.obsidian_version?`${cfg.obsidian_version}${cfg.obsidian_version_src?'（'+cfg.obsidian_version_src+'）':''}`:'未探测到，按官方最新版兼容';
   openModal(`<h3>设置</h3>
     <div class="sub">改动立即写入本机配置，只影响这台机器上的 obp。</div>
     <div class="settings">
       <div class="field"><label>vault 路径</label>
         <input id="sVault" value="${esc(cfg.vault||'')}" placeholder="例：X:\\ 或 \\\\192.168.3.102\\diobsidian 或 C:\\Users\\你\\Documents\\我的库">
         <div class="hint">你电脑上 Obsidian 库的根目录（含 .obsidian 的那个文件夹）。给别人用时改成他自己的库路径。</div></div>
-      <div class="field"><label>Obsidian 版本（可选）</label>
-        <input id="sObs" value="${esc(cfg.obsidian_version||'')}" placeholder="留空 = 自动取官方最新版做兼容基准">
-        <div class="hint">决定「装哪个插件版本」的兼容基准，一般留空。</div></div>
-      <div class="field"><label>代理前缀（按尝试顺序，每行一个）</label>
-        <textarea id="sProxy" rows="4">${esc((cfg.proxies||[]).join('\n'))}</textarea>
-        <div class="hint">GitHub 加速前缀，每行一个、按顺序试；留空自动用内置默认链 gh-proxy.com → ghproxy.net → 直连。空行即「不加前缀直连兜底」。国内保持默认即可，无需填写。</div></div>
-      <div class="field"><label>清单缓存天数</label>
-        <input id="sCache" value="${esc(cfg.cache_days||7)}" style="max-width:120px">
-        <div class="hint">超过这个天数自动重新拉取插件清单（约 12 秒）；README 缓存同样按此天数失效。</div></div>
+      <div class="field"><label>自动处理（无需设置）</label>
+        <div class="hint">Obsidian 版本：自动探测本机安装 → ${esc(ov)}<br>
+          GitHub 代理：内置固定链 ${(cfg.proxies||[]).map(p=>esc(p)).join(' → ')||'直连'}<br>
+          清单 / README 缓存：固定 ${esc(cfg.cache_days||7)} 天</div></div>
       <div style="display:flex;gap:8px">
         <button class="btn accent" onclick="saveSettings()">保存设置</button>
         <button class="btn" onclick="closeModal()">关闭</button>
@@ -518,8 +514,7 @@ function openSettings(){
     </div>`);
 }
 async function saveSettings(){
-  const body={vault:$('#sVault').value.trim(),obsidian_version:$('#sObs').value.trim(),
-    proxies:$('#sProxy').value.split('\n').map(x=>x.trim()),cache_days:parseInt($('#sCache').value)||7};
+  const body={vault:$('#sVault').value.trim()};
   const rEl=$('#cfgResult');
   try{
     const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
