@@ -290,10 +290,24 @@ def index_stamp() -> tuple:
     return (files, vault_m, c.get("vault"))
 
 
+MANIFESTS = ("community-plugins", "community-plugin-stats",
+             "community-plugins-removed", "community-css-themes")
+
+
+def cache_report() -> list[tuple[str, float | None]]:
+    """4 份清单的磁盘缓存状态：None = 缺失（下次请求会联网抓）。"""
+    out = []
+    for name in MANIFESTS:
+        f = core.CACHE_DIR / f"{name}.json"
+        out.append((name, (time.time() - f.stat().st_mtime) / 86400 if f.exists() else None))
+    return out
+
+
 def build_index(force: bool = False) -> dict:
     stamp = index_stamp()
     if not force and _INDEX_CACHE["stamp"] == stamp:
         return _INDEX_CACHE
+    t0 = time.time()
     c = cfg()
     reg = core.registry(c)
     st = core.stats(c)
@@ -306,11 +320,29 @@ def build_index(force: bool = False) -> dict:
     themes_dir = Path(vault) / ".obsidian" / "themes" if ok else None
     enabled = set(core.read_enabled(plugins_dir)) if plugins_dir else set()
 
+    # 只枚举一次已安装目录，避免对注册表里每个插件都去（网络盘）上 stat 一次
+    local = {}
+    if plugins_dir and plugins_dir.is_dir():
+        for d in plugins_dir.iterdir():
+            if not d.is_dir():
+                continue
+            mf = d / "manifest.json"
+            if not mf.exists():
+                continue
+            try:
+                local[d.name] = json.loads(mf.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                local[d.name] = {}
+    local_themes = set()
+    if themes_dir and themes_dir.is_dir():
+        local_themes = {d.name for d in themes_dir.iterdir()
+                        if d.is_dir() and (d / "theme.css").exists()}
+
     out = []
     for e in reg:
         pid = str(e.get("id", ""))
         s = st.get(pid, {})
-        old = core.local_manifest(plugins_dir, pid) if plugins_dir else None
+        old = local.get(pid)
         iv = str(old.get("version", "")) if old else None
         lv = latest.get(pid)
         entry = {
@@ -333,12 +365,15 @@ def build_index(force: bool = False) -> dict:
     t_out = []
     for t in th:
         name = str(t.get("name", ""))
-        installed = bool(themes_dir and (themes_dir / name / "theme.css").exists()) if themes_dir else False
+        installed = name in local_themes
         t_out.append({"name": name, "author": t.get("author", ""),
                       "repo": t.get("repo") or (t.get("url") or "").replace("https://github.com/", ""),
                       "installed": installed})
 
     _INDEX_CACHE.update({"stamp": stamp, "plugins": out, "themes": t_out})
+    n_inst = sum(1 for r in out if r["installed"])
+    print(f"[索引] 重建 {time.time() - t0:.2f}s：插件 {len(out)} · 主题 {len(t_out)} · 已装 {n_inst}"
+          f" · vault {'可访问' if ok else '不可访问'}", flush=True)
     return _INDEX_CACHE
 
 
@@ -734,6 +769,14 @@ def main():
     ver, src = detect_obsidian_version()
     print(f"Obsidian：{ver or '未探测到（按官方最新版兼容）'}{f'  [{src}]' if src else ''}")
     print(f"缓存：{CACHE_DAYS} 天 · 代理：{' → '.join(p or '直连' for p in PROXIES)}")
+    ages = [a for _, a in cache_report()]
+    if any(a is None for a in ages):
+        miss = ", ".join(n for n, a in cache_report() if a is None)
+        print(f"清单缓存：缺 {miss} → 打开页面后会联网抓取")
+    else:
+        oldest = max(ages)
+        print(f"清单缓存：最旧一份 {oldest:.1f} 天前 · {CACHE_DAYS} 天内直接复用"
+              f"{'（已超期，下次请求会重抓）' if oldest >= CACHE_DAYS else ''}")
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     url = f"http://127.0.0.1:{PORT}"
     print(f"界面：{url}   （Ctrl+C 停止）")
