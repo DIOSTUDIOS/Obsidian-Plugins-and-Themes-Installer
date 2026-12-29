@@ -1,45 +1,75 @@
-=====================================================================
-                     源代码可查 / 非商业使用许可证 (非开源)
-                             版本 1.0
-=====================================================================
+# PolyForm Noncommercial License 1.0.0
 
-版权所有 (C) 2026 Amos (DIOSTUDIOS)。保留所有权利。
+<https://polyformproject.org/licenses/noncommercial/1.0.0>
 
-本软件（“本软件”）包括源代码、可执行文件、文档及相关材料。
+Required Notice: Copyright 2026 Amos (DIOSTUDIOS) <https://github.com/DIOSTUDIOS>
 
-一、定义
-1. “开发者”指版权持有者 Amos（DIOSTUDIOS）本人。
-2. “其他人”指除开发者之外的任何个人、组织或实体。
-3. “商用”指任何以直接或间接获取商业利益为目的的使用，包括但不限于：
-   a) 将本软件或其修改版出售、出租、出借或以其他有偿方式转让；
-   b) 将本软件集成到商业产品、商业服务或付费订阅中；
-   c) 在企业、公司或其他商业机构的内部生产、运营、办公环境中使用本软件；
-   d) 使用本软件提供商业咨询、代运营、托管、SaaS 等有偿服务。
+## Acceptance
 
-二、授权范围
-1. 开发者拥有本软件的全部权利，可以无限制地使用、修改、分发和商用本软件。
-2. 其他人可以免费下载、查看、修改和分发本软件的源代码，但仅限非商业用途。
-3. 其他人严禁以任何形式进行商用。违反本条的，授权自动终止，开发者保留追究法律责任的权利。
+In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
 
-三、限制
-其他人不得：
-a) 删除或修改本软件中的版权声明、许可证标识或免责条款；
-b) 声称本软件由其本人或第三方开发；
-c) 将本软件用于任何违反中华人民共和国法律法规的用途。
+## Copyright License
 
-四、无担保
-本软件按“原样”提供，不附带任何形式的明示或暗示担保，包括但不限于对适销性、特定用途适用性和非侵权的暗示担保。开发者不承担因使用本软件而产生的任何直接、间接、偶然、特殊、惩罚性或后果性损害赔偿。
+The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose. However, you may only distribute the software according to [Distribution License](#distribution-license) and make changes or new works based on the software according to [Changes and New Works License](#changes-and-new-works-license).
 
-五、专利
-本许可证不授予任何专利权。使用本软件可能涉及第三方专利，开发者不提供专利侵权保证。
+## Distribution License
 
-六、终止
-一旦其他人违反本许可证任何条款，尤其是禁止商用的规定，其使用本软件的权利立即自动终止，并应立即停止使用、销毁所有副本。
+The licensor grants you an additional copyright license to distribute copies of the software. Your license to distribute covers distributing the software with changes and new works permitted by [Changes and New Works License](#changes-and-new-works-license).
 
-七、管辖
-本许可证适用中华人民共和国法律，因本许可证产生的争议由开发者住所地有管辖权的人民法院管辖。
+## Notices
 
----------------------------------------------------------------------
-免责声明：本许可证文本由开发者自行起草，未经律师审核，不保证其法律效力。
-如需正式商业授权或法律意见，请联系开发者或咨询专业律师。
----------------------------------------------------------------------
+You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software. For example:
+
+> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+
+## Changes and New Works License
+
+The licensor grants you an additional copyright license to make changes and new works based on the software for any permitted purpose.
+
+## Patent License
+
+The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
+
+## Noncommercial Purposes
+
+Any noncommercial purpose is a permitted purpose.
+
+## Personal Uses
+
+Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
+
+## Noncommercial Organizations
+
+Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
+
+## Fair Use
+
+You may have "fair use" rights for the software under the law. These terms do not limit them.
+
+## No Other Rights
+
+These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else. These terms do not imply any other licenses.
+
+## Patent Defense
+
+If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
+
+## Violations
+
+The first time you are notified in writing that you have violated any of these terms, or done anything with the software not covered by your licenses, your licenses can nonetheless continue if you come into full compliance with these terms, and take practical steps to correct past violations, within 32 days of receiving notice. Otherwise, all your licenses end immediately.
+
+## No Liability
+
+***As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.***
+
+## Definitions
+
+The **licensor** is the individual or entity offering these terms, and the **software** is the software the licensor makes available under these terms.
+
+**You** refers to the individual or entity agreeing to these terms.
+
+**Your company** is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization. **Control** means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise. Control can be direct or indirect.
+
+**Your licenses** are all the licenses granted to you for the software under these terms.
+
+**Use** means anything you do with the software requiring one of your licenses.

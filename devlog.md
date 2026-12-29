@@ -1,5 +1,14 @@
 # obsplugins-gui devlog
 
+## v20261228.017 —— 许可证改用行业标准 PolyForm Noncommercial 1.0.0
+
+**日期**：2026-12-29
+
+- `LICENSE` 由自起草中文文本换成 **PolyForm Noncommercial License 1.0.0** 官方全文（SPDX `PolyForm-Noncommercial-1.0.0`，2019-07-09 发布，Software Freedom Conservancy 律师起草），并加 `Required Notice: Copyright 2026 Amos (DIOSTUDIOS)`。
+- 效果：任何人可免费使用 / 修改 / 分发，但**只允许非商业目的**（个人学习研究娱乐、慈善/教育/科研/公共医疗/环保/政府机构）；商业使用一律禁止，需要商业授权须单独找开发者谈（`No Other Rights` 条款明确不阻止版权人另行授权）；违规有 32 天整改窗口；含专利授权与专利防御条款、无担保。
+- ⚠️ **踩坑点**：GitHub 内置许可证列表（`GET /licenses` 只有 13 个：MIT/Apache/GPL/AGPL/MPL/BSD/CC0/Unlicense 等）**全部允许商用**——开源定义不允许歧视商用，所以 GitHub 里没有现成的「禁商用」可选项；许可证搜索 `license:PolyForm-Noncommercial-1.0.0` 返回 `An invalid license was specified`，即 GitHub 不给它徽章。仓库照常放 LICENSE 文件即可，法律效力不依赖 GitHub 徽章。
+- README 许可证段落同步改写（中文摘要 + Required Notice + 上述说明）。
+
 ## v20261228.016 —— 增加非商业使用许可证（LICENSE）
 
 **日期**：2026-12-29
