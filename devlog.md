@@ -1,4 +1,12 @@
-# obsplugins-gui devlog
+# obsidian-plugins-and-themes-installer devlog
+
+## v20261228.018 —— 项目改名 obsplugins-gui → obsidian-plugins-and-themes-installer
+
+**日期**：2026-12-29
+
+- 目录与 GitHub 仓库随改名：`obsplugins-gui` → `obsidian-plugins-and-themes-installer`，GitHub `DIOSTUDIOS/opti` → `DIOSTUDIOS/obsidian-plugins-and-themes-installer`（远端 origin 已指新库）
+- 同步改名处：README 标题、devlog 标题、`/storage/project/software/readme.md` 账本第 8 条
+- 未改：exe / Release 产物仍叫 `opti.exe` / `opti-windows.zip`，脚本 `scripts/obp-gui.*` 与配置目录 `~/.obsidianplugins` 保持原名（已分发给 DIOMateBook 的用法不受影响）
 
 ## v20261228.017 —— 许可证改用行业标准 PolyForm Noncommercial 1.0.0
 

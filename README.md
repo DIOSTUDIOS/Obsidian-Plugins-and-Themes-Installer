@@ -1,4 +1,4 @@
-# obsplugins-gui
+# obsidian-plugins-and-themes-installer（opti）
 
 obsplugins 的本地 Web 封装：复刻 Obsidian「第三方插件」市场界面，可在 Windows / Linux 上用浏览器操作插件的安装、更新、主题安装。
 
