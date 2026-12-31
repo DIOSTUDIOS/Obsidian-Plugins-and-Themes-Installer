@@ -1,6 +1,6 @@
 # obsidian-plugins-and-themes-installer（opti）
 
-obsplugins 的本地 Web 封装：复刻 Obsidian「第三方插件」市场界面，可在 Windows / Linux 上用浏览器操作插件的安装、更新、主题安装。
+Obsidian 插件/主题本地安装器：复刻 Obsidian「第三方插件」市场界面，可在 Windows / Linux 上用浏览器操作插件的安装、更新、主题安装。原独立 CLI 项目 obsplugins（2026-12-31 已删除）的核心已并入本项目 `vendor/`。
 
 ## 快速开始
 
@@ -50,11 +50,11 @@ scripts/obp-gui.sh
 
 - `server.py` — 本地 API + 静态服务（标准库）
 - `static/index.html` — 单文件 UI
-- `vendor/obsidian_plugins.py` — obsplugins 核心副本
-- `scripts/` — `obp-gui.bat` / `obp-gui.sh` / `sync_core.sh`
+- `vendor/obsidian_plugins.py` — 核心（原 obsplugins 项目的唯一源码，2026-12-31 起直接在此修改）
+- `scripts/` — `obp-gui.bat` / `obp-gui.sh`
 - `.github/workflows/build-windows.yml` — GitHub Actions 自动打包 Windows exe
 
-核心改动永远在 `/storage/project/software/obsplugins` 主项目做，改完用 `scripts/sync_core.sh` 同步过来。
+核心 `vendor/obsidian_plugins.py` 由本项目直接维护（原 obsplugins 主项目已于 2026-12-31 删除，`sync_core.sh` 随之移除）。
 
 ## 打包成 Windows exe（分发给别人，对方不用装 Python）
 

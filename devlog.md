@@ -1,5 +1,14 @@
 # obsidian-plugins-and-themes-installer devlog
 
+## v20261228.019 —— 移除对已删除 obsplugins 主项目的引用（核心改由 vendor/ 直接维护）
+
+**日期**：2026-12-31
+
+- 原独立 CLI 项目 `/storage/project/software/obsplugins` 已删除（其 CLI 入口退役，Windows 桌面版 opti.exe 接管）；本项目 `vendor/obsidian_plugins.py` 与删除前主项目文件逐字节相同，现为该核心的唯一源码，日后直接在此修改
+- 删除 `scripts/sync_core.sh`（它从 obsplugins 主项目同步核心，源路径已不存在）
+- README：首段改写为独立描述（不再称「obsplugins 的本地 Web 封装」）；目录节标明 vendor 为核心源码、scripts 去掉 sync_core.sh，删除「核心改动去主项目做再同步」的说明
+- 未动：server.py、static/、GitHub Actions、exe 产物与版本号命名均不变
+
 ## v20261228.018 —— 项目改名 obsplugins-gui → obsidian-plugins-and-themes-installer
 
 **日期**：2026-12-29
