@@ -983,7 +983,14 @@ def _window_handle(win) -> int:
 
 
 def _window_pid(hwnd: int) -> int:
-    """这个窗口属于哪个进程——自检我们改的是不是自己的窗口。"""
+    """这个窗口属于哪个进程——自检我们改的是不是自己的窗口。
+
+    ⚠️ 必须显式 `import ctypes`：Paper-Note 的 launcher.py 顶部有全局 import ctypes，
+    opti 的 server.py 没有（只有 _hide_console 里局部导入）。漏了这行时
+    _window_pid 里的 ctypes.windll 抛 NameError，整个窗口定位被跳过、
+    退回 create_window 的兜底尺寸（v20261231.001 实测踩坑）。
+    """
+    import ctypes
     from ctypes import wintypes
 
     pid = ctypes.wintypes.DWORD(0)

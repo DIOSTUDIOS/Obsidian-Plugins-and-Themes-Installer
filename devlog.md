@@ -1,5 +1,13 @@
 # obsidian-plugins-and-themes-installer devlog
 
+## v20261231.002 —— 修复窗口定位 NameError（ctypes 未导入）
+
+**日期**：2026-12-31
+
+- ⚠️ **踩坑点**：v20261231.001 的 `_window_pid` 只写了 `from ctypes import wintypes`，没有 `import ctypes`。Paper-Note launcher.py 顶部有全局 `import ctypes` 所以同款代码在那边没事；opti 的 server.py 没有全局导入，`ctypes.windll` 直接 NameError → `_place_window` 整段被跳过 → 窗口落在 Windows 默认级联位置、尺寸退回兜底 1180×820（在 DIOMateBook 上看着接近半屏，容易误以为尺寸已生效）。gui.log 里的诊断行是「窗口定位失败：NameError(...)」+「（尺寸未设置）」
+- 修复：`_window_pid` 内补 `import ctypes`；Linux 冒烟验证 ctypes 已绑定（只剩 Linux 无 windll 的 AttributeError，属预期）
+- 未动：几何逻辑本身（Paper-Note 同款）不变
+
 ## v20261231.001 —— 窗口尺寸/启动位置与 Paper-Note 对齐（1/2 宽、2/3 高、居中）
 
 **日期**：2026-12-31
