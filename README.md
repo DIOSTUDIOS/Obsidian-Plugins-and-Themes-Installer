@@ -29,7 +29,7 @@ scripts/obp-gui.sh
 「检查更新」是弹窗：三列表格列出已安装插件（插件 / 当前版本 / 可升级版本），可升级的排前面并高亮；「更新全部」按钮就在这个弹窗里（没有可升级项时禁用）。
 设置弹窗只有 vault 路径一个输入 + 保存 / 关闭两个按钮（其余自动处理，见「配置」）。
 
-**独立窗口**：优先用 pywebview 原生窗口（装了才用），没装就用本机 Edge / Chrome 的 `--app` 模式开一个专属窗口（`--user-data-dir` 指到 `~/.obsidianplugins/webprofile`，不复用你正在用的浏览器，也不加载扩展）。窗口起来后黑色控制台会自动隐藏，日志改看 `~/.obsidianplugins/gui.log`。两者都没有才退回普通浏览器。
+**独立窗口**：优先用 pywebview 原生窗口（装了才用），没装就用本机 Edge / Chrome 的 `--app` 模式开一个专属窗口（`--user-data-dir` 指到 `~/.obsidianplugins/webprofile`，不复用你正在用的浏览器，也不加载扩展）。窗口起来后黑色控制台会自动隐藏，日志改看 `~/.obsidianplugins/gui.log`。两者都没有才退回普通浏览器。窗口尺寸与 Paper-Note 一致：取窗口所在显示器的 1/2 宽、2/3 高，启动时居中（多屏/混合缩放按窗口实际落的那块屏算）。
 
 ## 配置
 

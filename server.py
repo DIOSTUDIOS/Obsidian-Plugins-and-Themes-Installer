@@ -947,6 +947,130 @@ def _app_browsers():
     return out
 
 
+# --------------------------------------------------------------------------- #
+# 窗口几何：与 Paper-Note（hardware/Paper-Note/papernote/geometry.py + launcher.py）
+# 对齐 —— 窗口取显示器 1/2 宽、2/3 高，启动时中心与显示器中心重合。
+#
+# 只做纯矩形运算、不在这里做 DPI 换算（同一套经过验证的做法）：pywebview 的
+# winforms 后端会把 create_window 的 width/height 再按 GetDpiForWindow/96 乘一次，
+# 外部再换算一次就会双重缩放（Paper-Note 实测 1920×1080@125% 被摆成 768×576）。
+# Windows 上读窗口所在屏的 rcMonitor、写 SetWindowPos，两边同一坐标系，混合缩放也对得上。
+# --------------------------------------------------------------------------- #
+
+def _fit_rect(mon_x: int, mon_y: int, mon_w: int, mon_h: int) -> tuple[int, int, int, int]:
+    """在矩形 (mon_x, mon_y, mon_w, mon_h) 里放一个 1/2 宽、2/3 高、居中的窗口。
+
+    返回 (width, height, x, y)，与传入矩形同一坐标系。
+    """
+    if mon_w <= 0 or mon_h <= 0:
+        raise ValueError(f"显示器尺寸无效：{mon_w}×{mon_h}")
+    w = mon_w // 2
+    h = mon_h * 2 // 3
+    return w, h, mon_x + (mon_w - w) // 2, mon_y + (mon_h - h) // 2
+
+
+def _window_handle(win) -> int:
+    """窗口句柄：只认 pywebview 自己的 Form（win.native）。
+
+    ⚠️ 不要按标题 FindWindow 兜底：FindWindowW 不区分大小写，标题撞上别的窗口
+    就会把别人的窗口改了（Paper-Note v015 误改过同名 Explorer 文件夹窗口）。
+    拿不到 native 就返回 0（_wait_handle 会等），不猜。
+    """
+    try:
+        return int(win.native.Handle.ToInt64())
+    except Exception:
+        return 0
+
+
+def _window_pid(hwnd: int) -> int:
+    """这个窗口属于哪个进程——自检我们改的是不是自己的窗口。"""
+    from ctypes import wintypes
+
+    pid = ctypes.wintypes.DWORD(0)
+    ctypes.windll.user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+    return int(pid.value)
+
+
+def _wait_handle(win, timeout: float = 5.0) -> int:
+    """等窗口真的建好再取句柄（_window_up 可能比建窗线程先跑）。"""
+    t0 = time.time()
+    while True:
+        hwnd = _window_handle(win)
+        if hwnd:
+            return hwnd
+        if time.time() - t0 > timeout:
+            print(f"等了 {timeout}s 仍拿不到窗口句柄")
+            return 0
+        time.sleep(0.05)
+
+
+def _place_window(win) -> tuple[int, int, int, int] | None:
+    """把窗口摆到它所在显示器的正中，尺寸取该屏 1/2 宽、2/3 高（Win32 直摆）。"""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        hwnd = _wait_handle(win)
+        if not hwnd:
+            print("拿不到窗口句柄，跳过尺寸设置")
+            return None
+        if _window_pid(hwnd) != os.getpid():
+            print(f"句柄 {hwnd} 属于别的进程 pid={_window_pid(hwnd)}，不动它")
+            return None
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD),
+                        ("rcMonitor", wintypes.RECT),
+                        ("rcWork", wintypes.RECT),
+                        ("dwFlags", wintypes.DWORD)]
+
+        hmon = user32.MonitorFromWindow(wintypes.HWND(hwnd), 2)      # MONITOR_DEFAULTTONEAREST
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if not user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            print("GetMonitorInfoW 失败，跳过尺寸设置")
+            return None
+        rc = mi.rcMonitor
+        mon_w, mon_h = rc.right - rc.left, rc.bottom - rc.top
+        w, h, x, y = _fit_rect(rc.left, rc.top, mon_w, mon_h)
+        user32.SetWindowPos(wintypes.HWND(hwnd), 0, x, y, w, h,
+                            0x0004 | 0x0010 | 0x0020)   # SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED
+        print(f"显示器 {mon_w}×{mon_h} → 窗口 {w}×{h} @ ({x}, {y})")
+        return w, h, x, y
+    except Exception as exc:
+        print(f"窗口定位失败：{exc!r}")
+        return None
+
+
+def _primary_rect() -> tuple[int, int, int, int] | None:
+    """主屏 1/2 宽、2/3 高、居中 —— 浏览器 app 模式用。
+
+    这条路径进程没声明 DPI 感知，GetSystemMetrics 给的本来就是逻辑像素，
+    和 Chrome 的 --window-size/--window-position 同一套单位。
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        w = user32.GetSystemMetrics(0)      # SM_CXSCREEN
+        h = user32.GetSystemMetrics(1)
+        vw = user32.GetSystemMetrics(7)     # SM_CXVIRTUALSCREEN：整个桌面
+        vh = user32.GetSystemMetrics(8)
+        if vw < 640 or vh < 480:
+            # 没有交互桌面（SSH/服务会话里实测虚拟屏幕是 3×3）→ 数值不可信
+            print(f"桌面不可用（虚拟屏幕 {vw}×{vh}），不给浏览器窗口传尺寸")
+            return None
+        return _fit_rect(0, 0, w, h)
+    except Exception as exc:
+        print(f"读不到屏幕分辨率：{exc}")
+        return None
+
+
 def _open_app_window(url: str) -> bool:
     """Edge/Chrome 的 app 模式：没有地址栏和标签页的独立窗口。
 
@@ -962,11 +1086,15 @@ def _open_app_window(url: str) -> bool:
         str(cands[0]),
         f"--app={url}",
         f"--user-data-dir={profile}",
-        "--window-size=1180,820",
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-extensions",
     ]
+    geo = _primary_rect()         # 浏览器 app 模式：与 pywebview 路径同一套尺寸/位置
+    if geo:
+        cmd += [f"--window-size={geo[0]},{geo[1]}", f"--window-position={geo[2]},{geo[3]}"]
+    else:
+        cmd += ["--window-size=1180,820"]
     print(f"独立窗口：{cands[0].name}（app 模式）")
     try:
         subprocess.run(cmd)
@@ -983,14 +1111,23 @@ def _open_pywebview(url: str) -> bool:
     except Exception:
         return False
 
+    win = None
+
     def _window_up():
         _hide_console()
-        print(f"独立窗口已打开 · 日志：{GUI_LOG}")
+        # 先按窗口实际所在显示器摆尺寸/位置，再显示，避免先闪一个默认窗口再跳
+        geo = _place_window(win)
+        if win is not None:
+            win.show()
+        print(f"独立窗口已打开 · 日志：{GUI_LOG}"
+              + (f"  窗口 {geo[0]}×{geo[1]} @ ({geo[2]}, {geo[3]})" if geo else "  （尺寸未设置）"))
 
     try:
-        webview.create_window(
+        win = webview.create_window(
             WINDOW_TITLE, url,
-            width=1180, height=820, min_size=(900, 600),
+            width=1180, height=820,     # 兜底值；Windows 上隐藏建窗后由 _place_window 实摆
+            min_size=(360, 400),        # 放宽（原 900×600）：小屏的 1/2 宽不能被最小尺寸顶回去
+            hidden=True,                # 摆好再 show
             resizable=True, text_select=True,
         )
         print("独立窗口：pywebview")

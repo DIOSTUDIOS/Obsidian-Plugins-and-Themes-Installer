@@ -1,5 +1,17 @@
 # obsidian-plugins-and-themes-installer devlog
 
+## v20261231.001 —— 窗口尺寸/启动位置与 Paper-Note 对齐（1/2 宽、2/3 高、居中）
+
+**日期**：2026-12-31
+
+- `server.py` 新增窗口几何段：`_fit_rect`（1/2 宽、2/3 高、两中心重合）+ `_window_handle`/`_window_pid`/`_wait_handle`/`_place_window`/`_primary_rect`，整套与 Paper-Note `launcher.py`/`papernote/geometry.py` 同款
+- pywebview 路径：`create_window(hidden=True)` 先隐藏建窗 → `_place_window` 用 `MonitorFromWindow + GetMonitorInfoW` 读窗口所在屏的 `rcMonitor`，算完直接 `SetWindowPos` 摆好再 `show()`；坐标读写在同一坐标系，混合缩放的多屏不会偏
+- Edge/Chrome app 模式：`_primary_rect()` 传 `--window-size` + `--window-position`（该路径无 DPI 感知，GetSystemMetrics 与 Chrome 参数同为逻辑像素）；读不到桌面时退回原 1180×820
+- `min_size` 从 (900,600) 放宽到 (360,400)：小屏上 1/2 宽可能被最小尺寸顶回去，摆位就失效
+- 保留 opti 原有 `resizable=True`（Paper-Note 是固定窗口，这里只对齐尺寸与启动位置，不禁缩放）；1180×820 降为兜底值（Linux/无窗口几何路径用）
+- README「独立窗口」段落补窗口尺寸说明
+- 校验：`py_compile` 通过；`_fit_rect` 手测 1920×1080→960×720@(480,180)、2560×1440→1280×960@(640,240)、副屏原点 (2560,0) 也正确居中；Win32 分支需在 DIOMateBook 上双击 exe/脚本实测（gui.log 会打「显示器 … → 窗口 … @ (x, y)」）
+
 ## v20261228.019 —— 移除对已删除 obsplugins 主项目的引用（核心改由 vendor/ 直接维护）
 
 **日期**：2026-12-31
